@@ -84,7 +84,7 @@ function Wallpaper({ t, w, h, id }: { t: Theme; w: number; h: number; id: string
 }
 
 /** The curve a pen draws through a wheel rolling inside a ring, with the wheel's size left to chance. */
-function spiro(cx: number, cy: number, R: number, r: () => number): string {
+export function spiro(cx: number, cy: number, R: number, r: () => number): string {
   const teeth = 5 + Math.floor(r() * 13), wheel = 2 + Math.floor(r() * (teeth - 3)), k = wheel / teeth, pen = 0.45 + r() * 0.5, g = (a: number, b: number): number => (b ? g(b, a % b) : a), laps = wheel / g(teeth, wheel);
   return curve(Math.min(420, 46 * laps + 60), (q) => { const a = q * laps * TAU; return [cx + R * ((1 - k) * Math.cos(a) + pen * k * Math.cos(((1 - k) / k) * a)), cy + R * ((1 - k) * Math.sin(a) - pen * k * Math.sin(((1 - k) / k) * a))]; });
 }

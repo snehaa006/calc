@@ -19,7 +19,7 @@ import { fit, toText } from '../math/cells';
 import { Icon } from '../look/sprites';
 import { useInk, useTheme } from '../look/theme';
 import { mix } from '../look/color';
-import { Enter } from '../fx/Show';
+import { Enter } from '../fx/Enter';
 import { bus } from '../fx/bus';
 import { chaosNow } from '../state/look';
 

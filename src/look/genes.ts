@@ -1,6 +1,6 @@
 /** Recipes to looks: paint mixing, naming, growing a personal look, and reading old codes. */
 import { FACES, FaceId } from './fonts';
-import { FINISHES, FRAMES, HANDMADE, HEADS, LOOKS, PACKS, PATTERNS, Pack, Palette, Pattern, SHAPES, Theme, build, chalkKeys } from './theme';
+import { FINISHES, FRAMES, HANDMADE, HEADS, LOOKS, PACKS, PATTERNS, Palette, Pattern, SHAPES, Theme, build, chalkKeys } from './theme';
 import { CARRIES, GENERATED, LAYERS, Recipe, SLOTS, TRAITS, Trait, cross, decode, encode, fromCode, paintOf, paintParts, toCode, wordCodes } from './recipe';
 import type { Layer } from './recipe';
 import { hueOf, tone as wash } from './color';
@@ -76,16 +76,6 @@ export function describe(r: Recipe): string {
   return `${colours}. ${keys[0].toUpperCase()}${keys.slice(1)} keys, ${WALL_WORDS[PATTERNS[r.pattern]]}${n ? ` and ${n} more layer${n > 1 ? 's' : ''}` : ''}. ${r.numeral ? 'Its face is made of its own digits.' : ''}`.trim();
 }
 
-export const VIBES = [
-  { id: 'night', name: 'Night owl', packs: ['stars', 'web', 'weather'], patterns: ['stars', 'rain', 'contour'], moods: [3, 5, 1] },
-  { id: 'chai', name: 'Chai first', packs: ['garden', 'sweets', 'fruit'], patterns: ['waves', 'plaid', 'gingham'], moods: [6, 4, 2] },
-  { id: 'topper', name: 'Class topper', packs: ['maths', 'chalk', 'numbers'], patterns: ['formulas', 'grid', 'digits'], moods: [4, 1, 6] },
-  { id: 'gamer', name: 'Gamer', packs: ['pixel', 'robot', 'numbers'], patterns: ['bricks', 'panels', 'triangles'], moods: [5, 3, 0] },
-  { id: 'main', name: 'Main character', packs: ['kitty', 'music', 'party'], patterns: ['hearts', 'sunburst', 'confetti'], moods: [0, 7, 2] },
-  { id: 'chaos', name: 'Pure chaos', packs: ['web', 'sweets', 'sketch', 'party', 'ocean'], patterns: ['scribbles', 'zigzag', 'confetti', 'bubbles'], moods: [7, 0, 5] },
-] as const satisfies readonly { id: string; name: string; packs: Pack[]; patterns: Pattern[]; moods: number[] }[];
-export type Vibe = (typeof VIBES)[number]['id'];
-
 /** Small seeded random stream, so the same person always grows the same look. */
 export function stream(seed: string | number): () => number {
   let h = 2166136261;
@@ -96,16 +86,10 @@ export function stream(seed: string | number): () => number {
 /** Traits that are passed down a chain. Never the colours: everyone gets their own. */
 const HEIRLOOMS: Trait[] = ['key shape', 'lettering', 'head', 'wallpaper', 'effects', 'display'];
 
-/** A name becomes its character codes, the codes become a number, and the number becomes a look. */
-export function grow(name: string, vibe: Vibe | null, turn = 0, parent?: Recipe): { recipe: Recipe; kept: Trait[] } {
-  const { number } = wordCodes(name.toLowerCase()), r = stream(`${name.trim().toLowerCase()}|${vibe ?? ''}|${turn}`), pick = (n: number) => Math.floor(r() * n);
-  const recipe = decode((number ?? BigInt(0)) + BigInt(turn));
-  const v = VIBES.find((x) => x.id === vibe);
-  if (v) {
-    recipe.pack = PACKS.indexOf(v.packs[pick(v.packs.length)]); recipe.pattern = PATTERNS.indexOf(v.patterns[pick(v.patterns.length)]);
-    if (recipe.paint < GENERATED) recipe.paint = (recipe.paint % 288) + 288 * v.moods[pick(v.moods.length)];
-  }
-  const kept: Trait[] = [];
+/** A name is its letters' codes run together, and that number is the look. `turn` asks for the next one along. */
+export const nameNumber = (name: string) => wordCodes(name.toLowerCase()).number ?? BigInt(0);
+export function grow(name: string, turn = 0, parent?: Recipe): { recipe: Recipe; kept: Trait[] } {
+  const recipe = decode(nameNumber(name) + BigInt(turn)), r = stream(`${name.trim().toLowerCase()}|${turn}`), pick = (n: number) => Math.floor(r() * n), kept: Trait[] = [];
   if (parent) {
     const pool = [...HEIRLOOMS];
     while (kept.length < 2) { const k = pool.splice(pick(pool.length), 1)[0]; for (const s of TRAITS[k]) recipe[s] = parent[s]; kept.push(k); }

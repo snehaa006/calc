@@ -25,7 +25,7 @@ export function NumberLab() {
         <View style={{ flex: 1, gap: 8 }}>
           <TextInput testID="look-number" value={text} onChangeText={setText} maxLength={400} placeholder="A number or a word" placeholderTextColor={t.dim} autoCapitalize="none" autoCorrect={false} accessibilityLabel="A number or a word"
             style={{ color: t.ink, borderBottomWidth: 3, borderColor: t.ink, fontFamily: t.font.medium, fontSize: 21 * t.font.scale, paddingVertical: 5, minWidth: 0 }} />
-          {n === null ? <Label dim size={14}>Every number is a look. So is every word.</Label> : <>
+          {n === null ? <Label dim size={14}>Every number is a theme. So is every word.</Label> : <>
             {word && <Label dim size={13}>{codes.letters.slice(0, 9).map(([c, v]) => `${c === ' ' ? 'space' : c} ${v}`).join('  ')}{codes.letters.length > 9 ? '  …' : ''}</Label>}
             <Label size={14}>{describe(decode(n))}</Label>
           </>}

@@ -8,6 +8,8 @@ import { Backdrop } from './src/look/Backdrop';
 import { Icon } from './src/look/sprites';
 import { loadFace } from './src/look/useFace';
 import { Overlay } from './src/fx/Overlay';
+import { StageHost } from './src/fx/Stage';
+import { stageStore } from './src/state/stage';
 import { useCurtain } from './src/fx/Curtain';
 import { catchUp, evolve, growMe, lookStore, setStill, surprise, themeOf, watchInvites } from './src/state/look';
 import { calcStore } from './src/state/calc';
@@ -61,21 +63,22 @@ export default function App() {
 function freshen() {
   const s = lookStore.get();
   if (!s.everyOpen) return;
-  if (s.look === 'mine' && s.me) lookStore.set({ me: growMe(s.me.name, s.me.vibe, s.me.turn + 1, s.chain) });
+  if (s.look === 'mine' && s.me) lookStore.set({ me: growMe(s.me.name, s.me.turn + 1, s.chain) });
   else if (s.look === 'endless') evolve(null);
   else surprise();
 }
 
-/** Keeps an endless look moving: after each answer, and on a whim if it's allowed to. */
+/** Keeps an endless look moving: on a whim if it's allowed to, and after answers that weren't performed. The stage sees to the rest. */
 function useEvolution() {
   useEffect(() => {
     const last = () => calcStore.get().history[calcStore.get().history.length - 1];
     let seen = last()?.id, wait: ReturnType<typeof setTimeout> | undefined, quiet = 0;
     const offCalc = calcStore.subscribe(() => {
       const h = last();
-      if (!h || h.id === seen || calcStore.get().show) return;
+      if (!h || h.id === seen) return;
       seen = h.id;
       quiet = 0;
+      if (h.number) return;
       clearTimeout(wait);
       // Let the answer have its moment first.
       wait = setTimeout(() => evolve(toText(h.lines[0] ?? h.row)), 1300);
@@ -89,7 +92,7 @@ function Dressed() {
   const s = useStore(lookStore, (x) => x), { look, me, chaos } = s;
   useEvolution();
   const { width, height } = useWindowDimensions();
-  const { theme, curtain } = useCurtain(themeOf(look, s), chaos === 'calm', width, height);
+  const { theme, curtain } = useCurtain(themeOf(look, s), () => chaos === 'calm' || !!stageStore.get().act, width, height);
   return (
     <ThemeContext.Provider value={theme}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
@@ -97,6 +100,7 @@ function Dressed() {
         <Shell />
         <Overlay w={width} h={height} name={look === 'mine' || look === 'endless' ? me?.name : undefined} />
         {curtain}
+        <StageHost w={width} h={height} />
       </View>
     </ThemeContext.Provider>
   );

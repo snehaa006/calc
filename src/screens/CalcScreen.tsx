@@ -3,7 +3,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MathField } from '../math/MathField';
 import { MathView } from '../math/MathView';
 import { ErrorText, Label, MathLine, Steps } from '../components/ui';
-import { calcStore, enter, flipEntry, memoryNow, Entry } from '../state/calc';
+import { calcStore, enter, flipEntry, memoryNow, replay, Entry } from '../state/calc';
+import { endAct, home } from '../state/stage';
 import { focusField, setRow, useDoc, useEnter } from '../state/fields';
 import { useStore } from '../state/store';
 import { evaluate } from '../engine/calc';
@@ -14,14 +15,8 @@ import { suggest } from '../tricks/suggest';
 import { openTrick } from '../state/tricks';
 import { Display } from '../look/Display';
 import { Buddy } from '../look/Buddy';
-import { Enter, Show } from '../fx/Show';
-import { bus } from '../fx/bus';
-import { BURSTS_MADE, dealer } from '../fx/forge';
-import { dealStore, take } from '../state/deal';
-import { decode, numberFrom, toCode } from '../look/recipe';
-import { short } from '../look/genes';
-import { cheer } from '../fx/tick';
-import { chaosNow, lookStore, wearMade } from '../state/look';
+import { Enter } from '../fx/Enter';
+import { chaosNow, lookStore } from '../state/look';
 
 export function CalcScreen() {
   const t = useTheme();
@@ -30,15 +25,9 @@ export function CalcScreen() {
   const me = useStore(lookStore, (s) => (s.look === 'mine' || (s.look === 'endless' && !s.flow?.gen) ? s.me : null));
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frame = useRef<React.ComponentRef<typeof View>>(null);
-  const last = history[history.length - 1];
-  const reveal = () => {
-    if (!calcStore.get().show) return;
-    calcStore.set({ show: null });
-    cheer();
-    frame.current?.measureInWindow((x, y, w, h) => { const at = { x: x + w * 0.68, y: y + h * 0.5 }; bus.emit('answer', at); bus.emit('burst', { kind: `#${dealer(BURSTS_MADE, dealStore.get().salt + 1)(take('burst'))}`, ...at, w: 60, label: '=', color: t.keys.go.face, seed: Math.floor(Math.random() * 1e9) }); });
-  };
   // Typing again skips straight to the answer.
-  useEffect(() => { if (doc.row.length && calcStore.get().show) calcStore.set({ show: null }); }, [doc.row]);
+  useEffect(() => { if (doc.row.length) endAct(); }, [doc.row]);
+  useEffect(() => { home.node = frame.current; return () => { home.node = null; }; }, []);
   const empty = !history.length;
   // Only the answer that was just worked out makes an entrance, not ones restored from last time.
   const fresh = useRef<number | null>(null);
@@ -67,7 +56,7 @@ export function CalcScreen() {
         </ScrollView>
         {!empty && <Buddy key={t.id} kind={t.buddy} t={t} size={38} />}
         {history.length > 0 && (
-          <Pressable accessibilityRole="button" hitSlop={10} accessibilityLabel="Clear history" onPress={() => calcStore.set({ history: [], show: null })}><Label size={14} style={{ color: t.lcdDim }}>Clear</Label></Pressable>
+          <Pressable accessibilityRole="button" hitSlop={10} accessibilityLabel="Clear history" onPress={() => calcStore.set({ history: [] })}><Label size={14} style={{ color: t.lcdDim }}>Clear</Label></Pressable>
         )}
       </View>
       <ScrollView ref={list} style={{ flex: 1 }} onLayout={() => list.current?.scrollToEnd({ animated: false })} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 4 }} onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="always">
@@ -85,7 +74,6 @@ export function CalcScreen() {
           {error ? <ErrorText>{error}</ErrorText> : preview && <View testID="preview" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }}><MathView row={[{ c: '=' }, ...preview]} size={19} color={t.lcdDim} /></View>}
         </View>
       </View>
-      {show && last && last.id === show.id && size.w > 0 && <Show key={show.id} entry={last} kind={show.kind} seed={show.seed} value={'Ans' in vars && last.lines.length === 1 && !last.note ? vars.Ans : null} w={size.w} h={size.h} onDone={reveal} />}
     </View>
     </Display>
   );
@@ -103,13 +91,12 @@ function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; f
   const big = last && !many ? 38 : 24;
   const angle = useStore(calcStore, (s) => s.angle);
   const tip = useMemo(() => (last ? suggest(toText(h.row), angle)[0] : undefined), [last, h.row, angle]);
-  const number = useMemo(() => { const text = toText(h.lines[0] ?? []); return last && h.lines.length === 1 && /^[-−]?[\d.,]+$/.test(text) ? numberFrom(text) : null; }, [last, h.lines]);
   const extras = [
     tip && { name: 'Do it by hand', go: () => openTrick(tip.id, tip.args) },
     h.steps.length > 0 && { name: open ? 'Hide working' : 'Show working', go: () => setOpen(!open) },
     h.digits && { name: all ? 'Shorten' : 'Show all digits', go: () => setAll(!all) },
-    number !== null && { name: 'Wear it', go: () => wearMade({ code: toCode(decode(number)), name: `No. ${short(number)}`, digits: number.toString() }) },
     h.alt && { name: h.flipped ? 'Decimal' : 'Exact', go: () => flipEntry(h.id) },
+    !!h.number && { name: `Replay ${h.number.toLocaleString('en-US')}`, go: () => replay(h) },
   ].filter((x): x is { name: string; go: () => void } => !!x);
   return (
     <View testID={last ? 'last-entry' : undefined} style={{ paddingVertical: 8, borderTopWidth: 0, gap: 4 }}>

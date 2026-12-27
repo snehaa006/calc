@@ -7,7 +7,7 @@ import { BOARDS_MADE, BURSTS_MADE, MOVES_MADE, dealer } from './forge';
 import { BURSTS } from './bursts';
 
 export type Roll = { move: number | null; burst: string | null; second: string | null; board: number | null; cameo: boolean; seed: number };
-export type Kind = 'move' | 'burst' | 'board' | 'swarm' | 'curtain';
+export type Kind = 'move' | 'burst' | 'board' | 'show' | 'curtain';
 export type Places = Record<Kind, number>;
 type Rnd = () => number;
 

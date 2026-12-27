@@ -21,18 +21,21 @@ export function makeCurtain(n: number, seed: number): Style {
 }
 
 /** Follows `want`, but only after its lettering has loaded and the curtain is down. */
-export function useCurtain(want: Theme, calm: boolean, w: number, h: number): { theme: Theme; curtain: React.ReactNode } {
+export function useCurtain(want: Theme, quietly: () => boolean, w: number, h: number): { theme: Theme; curtain: React.ReactNode } {
   const [theme, setTheme] = useState(want);
   const [play, setPlay] = useState<{ to: Theme; style: Style; key: number } | null>(null);
   const [clock] = useState(() => new Animated.Value(0));
-  const shown = useRef(want), lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shown = useRef(want), quiet = useRef(quietly), lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { quiet.current = quietly; });
   useEffect(() => {
     if (want === shown.current) return;
+    // Behind a performance nobody can see the change, so there is nothing to cover.
+    const plain = quiet.current();
     let on = true;
     loadFace(want).then(() => {
       if (!on) return;
       shown.current = want;
-      if (calm) { setTheme(want); return; }
+      if (plain) { setTheme(want); return; }
       clearTimeout(lift.current);
       clock.setValue(0);
       setPlay({ to: want, style: makeCurtain(dealer(CURTAINS_MADE, dealStore.get().salt + 4)(take('curtain')), Date.now()), key: Date.now() });
@@ -40,7 +43,7 @@ export function useCurtain(want: Theme, calm: boolean, w: number, h: number): { 
       run(1).start(({ finished }) => { if (!finished) return; setTheme(want); lift.current = setTimeout(() => run(2).start(({ finished: f }) => { if (f) setPlay(null); }), 160); });
     });
     return () => { on = false; };
-  }, [want, calm, clock]);
+  }, [want, clock]);
   return { theme, curtain: play && <Curtain key={play.key} t={play.to} style={play.style} clock={clock} w={w} h={h} /> };
 }
 

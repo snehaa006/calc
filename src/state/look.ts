@@ -1,12 +1,12 @@
 /** Which look is on, how it changes, who it belongs to, and the chain of people who had it before. */
 import { Platform } from 'react-native';
 import { createStore } from './store';
-import { HAND_RECIPES, Vibe, dress, grow, readCode, short } from '../look/genes';
+import { HAND_RECIPES, dress, grow, readCode, short } from '../look/genes';
 import { Origin, Recipe, Trait, breed, decode, numberFrom, toCode } from '../look/recipe';
 import { LOOKS, Theme } from '../look/theme';
 
 export type Person = { name: string; genes: string };
-export type Me = { name: string; vibe: Vibe | null; turn: number; genes: string; kept: Trait[] };
+export type Me = { name: string; turn: number; genes: string; kept: Trait[] };
 export type Chaos = 'calm' | 'wild' | 'unhinged';
 /** A look made here: from a number, a word, a mix or an earlier generation. `digits` is the number it was made from. */
 export type Made = { code: string; name: string; digits?: string; about?: string };
@@ -86,27 +86,27 @@ export function evolve(text: string | null) {
   const flow = nextGeneration(s.flow, text);
   lookStore.set({ flow, shelf: keep(s.shelf, flow) });
 }
-/** Start evolving from whatever is being worn now. */
-export function goEndless() {
+/** When the look changes by itself. */
+export type Change = 'never' | 'open' | Pace;
+export const changeOf = (s: LookState): Change => (s.look === 'endless' ? s.pace : s.everyOpen ? 'open' : 'never');
+export function setChange(to: Change) {
   const s = lookStore.get();
-  if (s.look === 'endless') { evolve(null); return; }
-  lookStore.set({ look: 'endless', flow: { code: toCode(recipeOf(s.look, s)), name: themeOf(s.look, s).name, gen: 0 } });
-  evolve(null);
+  if (to === 'never' || to === 'open') { lookStore.set({ everyOpen: to === 'open', ...(s.look === 'endless' && s.flow ? { look: 'made', made: s.flow } : {}) }); return; }
+  lookStore.set({ pace: to, everyOpen: false, ...(s.look === 'endless' ? {} : { look: 'endless', flow: { code: toCode(recipeOf(s.look, s)), name: themeOf(s.look, s).name, gen: 0 } }) });
 }
-/** People from before looks could evolve start evolving from the one they had. */
+/** Surprise looks from before looks were numbers keep their looks. */
 export function catchUp() {
   const s = lookStore.get() as LookState & { surprise?: string };
-  if (s.flow || !s.met) return;
-  const code = s.look === 'surprise' && s.surprise && readCode(s.surprise) ? s.surprise : toCode(recipeOf(s.look, s)), name = s.look === 'surprise' ? 'Surprise' : themeOf(s.look, s).name;
-  const start = { code: toCode(readCode(code)!), name, gen: 0 };
-  lookStore.set(s.chaos === 'calm' ? { flow: start, ...(s.look === 'surprise' ? { look: 'made', made: start } : {}) } : { flow: start, look: 'endless' });
+  if (s.look !== 'surprise') return;
+  const g = readCode(s.surprise ?? '');
+  lookStore.set(g ? { look: 'made', made: { code: toCode(g), name: 'Surprise' } } : { look: 'classic' });
 }
 
 /** Grow a look for someone, handing down two traits from whoever is last in the chain. */
-export function growMe(name: string, vibe: Vibe | null, turn: number, chain: Person[]): Me {
+export function growMe(name: string, turn: number, chain: Person[]): Me {
   const parent = chain.length ? readCode(chain[chain.length - 1].genes) : null;
-  const { recipe, kept } = grow(name, vibe, turn, parent ?? undefined);
-  return { name: clean(name), vibe, turn, genes: toCode(recipe), kept };
+  const { recipe, kept } = grow(name, turn, parent ?? undefined);
+  return { name: clean(name), turn, genes: toCode(recipe), kept };
 }
 
 const to64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

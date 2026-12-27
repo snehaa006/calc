@@ -3,7 +3,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'web' }, Animated: {}, Easing: 
 vi.mock('../src/look/fonts', () => ({ FACES: new Proxy({}, { get: () => ({ files: {}, lacks: '', scale: 1 }) }) }));
 import { LOOKS, Theme } from '../src/look/theme';
 import { contrast, hueOf, tone } from '../src/look/color';
-import { HAND_RECIPES, VIBES, describe as inWords, dress, grow, mixLooks, readCode, stream } from '../src/look/genes';
+import { HAND_RECIPES, describe as inWords, dress, grow, mixLooks, readCode, stream } from '../src/look/genes';
 import { CARRIES, ORDER, Recipe, SLOTS, TOTAL, TRAITS, breed, decode, encode, fromCode, numberFrom, toCode, wordCodes } from '../src/look/recipe';
 import { headOf, keyPath, DRAWN } from '../src/look/shapes';
 import { Flow, SITE, anyRecipe, growMe, nextGeneration, readInvite, shareLink } from '../src/state/look';
@@ -42,14 +42,15 @@ describe('looks', () => {
     expect(inWords(decode(BigInt(9118))).length).toBeGreaterThan(40);
   });
   test('the same person always gets the same look, and others differ', () => {
-    expect(grow('Sneha', 'night')).toEqual(grow(' sneha ', 'night'));
+    expect(grow('Sneha')).toEqual(grow(' sneha '));
     const names = ['Asha', 'Ravi', 'Meera', 'Kabir', 'Zoya', 'Dev', 'Tara', 'Ishaan', 'Nila', 'Omkar', '李雷', 'Åsa', 'x', '🦊'];
-    expect(new Set(names.map((n) => toCode(grow(n, null).recipe))).size).toBe(names.length);
-    for (const n of names) for (const v of [null, ...VIBES.map((x) => x.id)]) { const g = grow(n, v).recipe; expect(readCode(toCode(g))).toEqual(g); }
+    expect(new Set(names.map((n) => toCode(grow(n).recipe))).size).toBe(names.length);
+    expect(toCode(grow('Sneha').recipe)).toBe(toCode(decode(BigInt('11511010110497')))); expect(toCode(grow('Sneha', 1).recipe)).not.toBe(toCode(grow('Sneha').recipe));
+    for (const n of names) { const g = grow(n).recipe; expect(readCode(toCode(g))).toEqual(g); }
   });
   test('two traits come down from the person before, but never the colours', () => {
-    let parent = grow('First', 'chaos').recipe;
-    for (let i = 0; i < 60; i++) { const { recipe, kept } = grow(`Friend ${i}`, VIBES[i % 6].id, 0, parent); expect(kept.length).toBe(2); kept.forEach((k) => TRAITS[k].forEach((s) => expect(recipe[s]).toBe(parent[s]))); expect(recipe.paint).not.toBe(parent.paint); parent = recipe; }
+    let parent = grow('First').recipe;
+    for (let i = 0; i < 60; i++) { const { recipe, kept } = grow(`Friend ${i}`, 0, parent); expect(kept.length).toBe(2); kept.forEach((k) => TRAITS[k].forEach((s) => expect(recipe[s]).toBe(parent[s]))); expect(recipe.paint).not.toBe(parent.paint); parent = recipe; }
   });
   test('codes from before still open', () => {
     const old = readCode('3a21b4')!; expect(old).toBeNull(); const g = readCode('321654')!; expect(readableEverywhere(dress(g, 'old'))).toBeUndefined(); expect(g.paint).toBe(2304 + 8 + 3); expect(readCode('zzzzzz')).toBeNull(); expect(readCode('')).toBeNull();
@@ -77,13 +78,13 @@ describe('mixing and evolving', () => {
   test('breeding from the same two parents never has a fixed outcome', () => { const a = anyRecipe(stream(1)), b = anyRecipe(stream(2)); expect(new Set(Array.from({ length: 500 }, (_, i) => toCode(breed(a, b, stream(i)).child))).size).toBe(500); });
 });
 describe('passing it on', () => {
-  const chainOf = (n: number) => { const chain: { name: string; genes: string }[] = []; for (let i = 0; i < n; i++) chain.push({ name: `P${i}`, genes: growMe(`P${i}`, null, 0, chain).genes }); return chain; };
+  const chainOf = (n: number) => { const chain: { name: string; genes: string }[] = []; for (let i = 0; i < n; i++) chain.push({ name: `P${i}`, genes: growMe(`P${i}`, 0, chain).genes }); return chain; };
   test('a link carries the chain', () => {
-    const chain = chainOf(3), me = growMe('Zoë 🌙', 'night', 0, chain), url = shareLink(me, chain, 0);
+    const chain = chainOf(3), me = growMe('Zoë 🌙', 0, chain), url = shareLink(me, chain, 0);
     expect(url.startsWith(`${SITE}#pass=`)).toBe(true);
     expect(readInvite(url)).toEqual({ chain: [...chain, { name: 'Zoë 🌙', genes: me.genes }], before: 0 });
   });
-  test('long chains keep counting', () => { const chain = chainOf(20), got = readInvite(shareLink(growMe('End', null, 0, chain), chain, 5))!; expect(got.chain.length).toBe(8); expect(got.before + got.chain.length).toBe(26); expect(got.chain[7].name).toBe('End'); });
+  test('long chains keep counting', () => { const chain = chainOf(20), got = readInvite(shareLink(growMe('End', 0, chain), chain, 5))!; expect(got.chain.length).toBe(8); expect(got.before + got.chain.length).toBe(26); expect(got.chain[7].name).toBe('End'); });
   test('broken or tampered links are ignored', () => {
     const b64 = (x: unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(x)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     for (const bad of ['', '#pass=', '#pass=%%%', '#pass=AAAAAAAAAAAA', `#pass=${b64([0])}`, `#pass=${b64([0, ['A', 'zzzzzz']])}`, `#pass=${b64([0, ['', '000000']])}`, `#pass=${b64({ a: 1, b: 'long enough' })}`, `#pass=${b64([0, [5, '000000']])}`]) expect(readInvite(bad), bad).toBeNull();

@@ -6,7 +6,7 @@ import { Kind, createDirector, deck } from '../src/fx/director';
 import { BURSTS, burstOf, sample } from '../src/fx/bursts';
 import { BOARDS_MADE, BURSTS_MADE, MOVES_MADE, Seat, boardCount, burstCount, dealer, makeBoard, makeBurst, makeMove, moveCount } from '../src/fx/forge';
 import { FAMOUS, identities } from '../src/fx/identities';
-import { SHOWS, pickShow } from '../src/fx/shows';
+import { Actor, CUE, DANCES, HOW_MANY, LOWEST, PARTS, PLANS, REVEALS, actorAt, answerAt, cameraAt, danceName, drawNumber, planOf, revealName } from '../src/fx/performance';
 import { compile } from '../src/engine/real';
 import { parse } from '../src/engine/parse';
 import { toCells } from '../src/math/cells';
@@ -60,8 +60,36 @@ describe('chaos', () => {
     expect(n).toBeGreaterThan(1200); expect(identities(4, stream(1)).length).toBeGreaterThan(8);
     FAMOUS.forEach((f) => expect(toCells(parse(f)).length, f).toBeGreaterThan(2));
   });
-  test('shows suit the answer', () => {
-    const roots = { k: 'roots' } as never, real = { k: 'real', v: 4 } as never;
-    for (let i = 0; i < 60; i++) { expect(['overthink', 'working', 'reels']).not.toContain(pickShow({ lines: [[{ c: 'x' }], [{ c: 'y' }]] }, roots, 0)); expect(SHOWS).toContain(pickShow({ lines: [[{ c: '4' }]] }, real, 5)); }
+});
+describe('one number, one performance', () => {
+  test('numbers are seven digits, look random, and never come up twice', () => {
+    for (const salt of [1, 77, 123456]) { const seen = new Set<number>(); for (let k = 0; k < 40000; k++) { const n = drawNumber(k, salt); if (n < LOWEST || n >= LOWEST + HOW_MANY || !Number.isInteger(n)) throw new Error(String(n)); seen.add(n); } expect(seen.size).toBe(40000); }
+    expect(drawNumber(5, 1)).not.toBe(drawNumber(5, 2)); expect(drawNumber(HOW_MANY, 9)).toBe(drawNumber(0, 9));
+  });
+  test('every number is its own plan, and plays the same every time', () => {
+    expect(PLANS).toBeGreaterThan(LOWEST + HOW_MANY); expect(planOf(2467889)).toEqual(planOf(2467889)); expect(planOf(LOWEST + HOW_MANY - 1).world).toBeLessThan(PARTS.world);
+    const key = (n: number) => { const { n: _, ...p } = planOf(n); return Object.values(p).join(); }, seen = new Set<string>(); for (let n = 2_000_000; n < 2_060_000; n++) seen.add(key(n)); expect(seen.size).toBe(60000);
+    const used = Object.fromEntries(Object.keys(PARTS).map((k) => [k, new Set<number>()])); for (let k = 0; k < 600; k++) { const p = planOf(drawNumber(k, 4)); for (const q of Object.keys(PARTS) as (keyof typeof PARTS)[]) used[q].add(p[q]); } for (const [k, v] of Object.entries(PARTS)) expect(used[k].size, k).toBe(v);
+    expect(Object.keys(DANCES).length).toBe(PARTS.dance); expect(Object.keys(REVEALS).length).toBe(PARTS.reveal);
+  });
+  test('every dance starts in the display, ends in the crash, and every answer lands where it belongs', () => {
+    const room = { R: 152, V: 240, d: 1 }, wide = { W: 390, H: 844, d: -1 }, prints = new Set<string>();
+    for (let dance = 0; dance < PARTS.dance; dance++) for (const n of [1, 3, 9]) {
+      const plan = { ...planOf(2467889), dance }, line: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const m: Actor = { i, n, k: n > 1 ? i / (n - 1) : 0.5, op: i === (n >> 1), home: (i - (n - 1) / 2) * 40, a: 0.3, b: 0.7, c: 0.5 }, at = actorAt(plan, m, room, { x: 0, y: -200 }), name = danceName(plan);
+        for (let q = 0; q <= 100; q++) { const p = at(q / 100); for (const v of Object.values(p)) if (!Number.isFinite(v)) throw new Error(`${name} at ${q}`); if (Math.abs(p.x!) > 480 || Math.abs(p.y!) > 760) throw new Error(`${name} leaves the stage: ${JSON.stringify(p)}`); }
+        const near = at(CUE.hit - 0.0005); expect(Math.hypot(near.x!, near.y!), name).toBeLessThan(12); expect(at(CUE.hit).o).toBe(0); expect(Math.abs(at(0).y! + 200)).toBeLessThan(12);
+        if (n === 3) line.push([0.2, 0.3, 0.4, 0.5].map((q) => `${at(q).x!.toFixed(0)},${at(q).y!.toFixed(0)},${at(q).s!.toFixed(1)}`).join());
+      }
+      if (n === 3) prints.add(line.join('|'));
+    }
+    expect(prints.size).toBe(PARTS.dance);
+    for (let reveal = 0; reveal < PARTS.reveal; reveal++) for (const m of [1, 2, 7]) for (let j = 0; j < m; j++) {
+      const plan = { ...planOf(7654321), reveal }, home = (j - (m - 1) / 2) * 60, at = answerAt(plan, { j, m, home }, wide);
+      for (let q = 0; q <= 100; q++) for (const v of Object.values(at(q / 100))) if (!Number.isFinite(v)) throw new Error(revealName(plan));
+      const p = at(CUE.land), flat = (v = 0) => Math.abs(((v % 360) + 540) % 360 - 180); expect(at(CUE.hit - 0.01).o).toBe(0); expect(Math.abs(p.x! - home) + Math.abs(p.y!), revealName(plan)).toBeLessThan(2); expect(Math.abs(p.s! * p.sx! - 1), revealName(plan)).toBeLessThan(0.03); expect(p.o).toBe(1); expect(flat(p.r) + flat(p.rx) + flat(p.ry), revealName(plan)).toBeLessThan(2);
+    }
+    for (let camera = 0; camera < PARTS.camera; camera++) { const at = cameraAt({ ...planOf(1234567), camera }, 1), p = at(0.86); expect(Math.abs(p.x!) + Math.abs(p.y!) + Math.abs(p.r!)).toBeLessThan(1.5); }
   });
 });
