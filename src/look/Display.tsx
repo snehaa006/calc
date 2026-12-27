@@ -20,6 +20,8 @@ export function Display({ children, style, onSize }: { children: ReactNode; styl
     sketch: { borderWidth: 3, borderColor: t.outline, borderTopLeftRadius: 16, borderTopRightRadius: 9, borderBottomLeftRadius: 10, borderBottomRightRadius: 18 },
     board: { borderRadius: 4, borderWidth: 8, borderColor: t.outline },
     pixel: { borderWidth: 4, borderColor: t.outline },
+    double: { borderRadius: 14, borderWidth: 3, borderColor: t.outline },
+    dashed: { borderRadius: 18, borderWidth: 3, borderStyle: 'dashed', borderColor: mix(t.lcd, t.lcdInk, 0.7) },
   };
   const ears = t.pack === 'kitty';
   return (
@@ -28,6 +30,7 @@ export function Display({ children, style, onSize }: { children: ReactNode; styl
       {t.frame === 'comic' && <View style={{ position: 'absolute', left: 5, top: 5, right: -4, bottom: -4, borderRadius: 5, backgroundColor: t.outline }} />}
       <View style={[{ flex: 1, backgroundColor: t.lcd, overflow: 'hidden' }, F[t.frame]]} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; const w = Math.round(width), h = Math.round(height); setSize({ w, h }); onSize?.(w, h); }}>
         <DisplayTrim t={t} w={size.w} h={size.h} />
+        {t.frame === 'double' && <View pointerEvents="none" style={{ position: 'absolute', left: 4, top: 4, right: 4, bottom: 4, borderRadius: 8, borderWidth: 1.5, borderColor: mix(t.lcd, t.lcdInk, 0.45) }} />}
         <InkContext.Provider value={{ ink: t.lcdInk, dim: t.lcdDim }}>{children}</InkContext.Provider>
       </View>
       {t.frame === 'bolted' && [{ left: 0, top: 0 }, { right: 0, top: 0 }, { left: 0, bottom: 0 }, { right: 0, bottom: 0 }].map((p, i) => <View key={i} pointerEvents="none" style={[p, { position: 'absolute', width: 15, height: 15, borderRadius: 8, backgroundColor: mix(t.keys.num.face, '#000000', 0.12), borderWidth: 1.5, borderColor: t.outline, alignItems: 'center', justifyContent: 'center' }]}><View style={{ width: 9, height: 1.8, backgroundColor: t.outline, transform: [{ rotate: `${20 + i * 50}deg` }] }} /></View>)}

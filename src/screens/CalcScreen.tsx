@@ -16,14 +16,18 @@ import { Display } from '../look/Display';
 import { Buddy } from '../look/Buddy';
 import { Enter, Show } from '../fx/Show';
 import { bus } from '../fx/bus';
+import { BURSTS_MADE, dealer } from '../fx/forge';
+import { dealStore, take } from '../state/deal';
+import { decode, numberFrom, toCode } from '../look/recipe';
+import { short } from '../look/genes';
 import { cheer } from '../fx/tick';
-import { chaosNow, lookStore } from '../state/look';
+import { chaosNow, lookStore, wearMade } from '../state/look';
 
 export function CalcScreen() {
   const t = useTheme();
   const doc = useDoc('calc');
   const { history, error, angle, vars, show } = useStore(calcStore, (s) => s);
-  const me = useStore(lookStore, (s) => (s.look === 'mine' ? s.me : null));
+  const me = useStore(lookStore, (s) => (s.look === 'mine' || (s.look === 'endless' && !s.flow?.gen) ? s.me : null));
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frame = useRef<React.ComponentRef<typeof View>>(null);
   const last = history[history.length - 1];
@@ -31,7 +35,7 @@ export function CalcScreen() {
     if (!calcStore.get().show) return;
     calcStore.set({ show: null });
     cheer();
-    frame.current?.measureInWindow((x, y, w, h) => { const at = { x: x + w * 0.68, y: y + h * 0.5 }; bus.emit('answer', at); bus.emit('burst', { kind: ['explode', 'rings', 'chorus', 'halo', 'implode', 'orbit'][Math.floor(Math.random() * 6)], ...at, w: 60, label: '=', color: t.keys.go.face, seed: Math.floor(Math.random() * 1e9) }); });
+    frame.current?.measureInWindow((x, y, w, h) => { const at = { x: x + w * 0.68, y: y + h * 0.5 }; bus.emit('answer', at); bus.emit('burst', { kind: `#${dealer(BURSTS_MADE, dealStore.get().salt + 1)(take('burst'))}`, ...at, w: 60, label: '=', color: t.keys.go.face, seed: Math.floor(Math.random() * 1e9) }); });
   };
   // Typing again skips straight to the answer.
   useEffect(() => { if (doc.row.length && calcStore.get().show) calcStore.set({ show: null }); }, [doc.row]);
@@ -99,10 +103,12 @@ function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; f
   const big = last && !many ? 38 : 24;
   const angle = useStore(calcStore, (s) => s.angle);
   const tip = useMemo(() => (last ? suggest(toText(h.row), angle)[0] : undefined), [last, h.row, angle]);
+  const number = useMemo(() => { const text = toText(h.lines[0] ?? []); return last && h.lines.length === 1 && /^[-−]?[\d.,]+$/.test(text) ? numberFrom(text) : null; }, [last, h.lines]);
   const extras = [
     tip && { name: 'Do it by hand', go: () => openTrick(tip.id, tip.args) },
     h.steps.length > 0 && { name: open ? 'Hide working' : 'Show working', go: () => setOpen(!open) },
     h.digits && { name: all ? 'Shorten' : 'Show all digits', go: () => setAll(!all) },
+    number !== null && { name: 'Wear it', go: () => wearMade({ code: toCode(decode(number)), name: `No. ${short(number)}`, digits: number.toString() }) },
     h.alt && { name: h.flipped ? 'Decimal' : 'Exact', go: () => flipEntry(h.id) },
   ].filter((x): x is { name: string; go: () => void } => !!x);
   return (

@@ -2,9 +2,11 @@
  * Things that fly out of a key. A burst is a list of pieces and the path each one follows; paths
  * are sampled up front and played on a single clock, so a burst costs one animation however wild it is.
  */
+import { makeBurst } from './forge';
+
 export type Frame = { x: number; y: number; r?: number; s?: number; o?: number };
-export type Piece = { draw: 'art' | 'word' | 'label' | 'dot' | 'ring' | 'line' | 'chip'; size: number; pick: number; tint: number; path: (t: number) => Frame };
-export type Scene = { x: number; y: number; w: number; W: number; H: number; r: () => number };
+export type Piece = { draw: 'art' | 'word' | 'label' | 'digit' | 'dot' | 'ring' | 'line' | 'chip'; size: number; pick: number; tint: number; path: (t: number) => Frame };
+export type Scene = { x: number; y: number; w: number; W: number; H: number; r: () => number; label?: string };
 export type Burst = { ms: number; pieces: (s: Scene) => Piece[] };
 
 const TAU = Math.PI * 2;
@@ -33,6 +35,13 @@ export const BURSTS: Record<string, Burst> = {
   chorus: { ms: 980, pieces: ({ x, y, W, r }) => many(3, (i) => { const cx = Math.max(60, Math.min(W - 60, x + (i - 1) * 86 + (r() - 0.5) * 30)), cy = y - 46 - r() * 90, wait = i * 0.12, lean = r() * 40 - 20; return piece(r, 'word', 24, (t) => { const q = Math.max(0, t - wait) / (1 - wait); return { x: cx, y: cy - q * 26, r: lean, s: q ? Math.min(1, q / 0.15) : 0, o: fade(q, 0.65) }; }); }) },
   pendulum: { ms: 1200, pieces: ({ x, y, r }) => { const L = 90 + r() * 50, amp = 1.1 + r() * 0.4; return [piece(r, 'label', 42, (t) => { const a = Math.cos(t * 11) * amp * (1 - t * 0.5); return { x: x + Math.sin(a) * L, y: y - L + Math.cos(a) * L * 0.9, r: (-a * 180) / Math.PI, s: 1.1, o: fade(t, 0.8) }; })]; } },
 };
+
+/** "#123" is made to order. "rocket#123" is one of the specials above going off together with number 123. */
+export function burstOf(kind: string): Burst | undefined {
+  const [name, n] = kind.split('#'), special = name ? BURSTS[name] : undefined, made = n ? makeBurst(Number(n)) : undefined;
+  if (!special || !made) return special ?? made;
+  return { ms: Math.max(special.ms, made.ms), pieces: (s) => [...special.pieces(s), ...made.pieces(s).slice(0, 9)] };
+}
 
 /** Sample a path into the key-framed arrays Animated wants. */
 export const SAMPLES = 18;

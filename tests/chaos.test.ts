@@ -1,0 +1,67 @@
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('react-native', () => ({ Platform: { OS: 'web' }, Animated: {}, Easing: { out: () => 0, in: () => 0, inOut: () => 0, back: () => 0, cubic: 0, linear: 0, bounce: 0 } }));
+vi.mock('../src/look/fonts', () => ({ FACES: new Proxy({}, { get: () => ({ files: {}, lacks: '', scale: 1 }) }) }));
+import { stream } from '../src/look/genes';
+import { Kind, createDirector, deck } from '../src/fx/director';
+import { BURSTS, burstOf, sample } from '../src/fx/bursts';
+import { BOARDS_MADE, BURSTS_MADE, MOVES_MADE, Seat, boardCount, burstCount, dealer, makeBoard, makeBurst, makeMove, moveCount } from '../src/fx/forge';
+import { FAMOUS, identities } from '../src/fx/identities';
+import { SHOWS, pickShow } from '../src/fx/shows';
+import { compile } from '../src/engine/real';
+import { parse } from '../src/engine/parse';
+import { toCells } from '../src/math/cells';
+
+describe('chaos', () => {
+  const counter = () => { const n: Record<string, number> = {}; return (k: Kind) => { n[k] = (n[k] ?? 0) + 1; return n[k] - 1; }; };
+  test('30,000 presses without a single repeat', () => {
+    const d = createDirector(77, counter()), rolls = Array.from({ length: 30000 }, () => d('unhinged'));
+    const moves = rolls.map((r) => r.move).filter((x) => x !== null), boards = rolls.map((r) => r.board).filter((x) => x !== null), bursts = rolls.flatMap((r) => [r.burst, r.second]).filter(Boolean);
+    expect(moves.length + boards.length).toBe(30000); expect(new Set(moves).size).toBe(moves.length); expect(new Set(boards).size).toBe(boards.length); expect(new Set(bursts).size).toBe(bursts.length); expect(bursts.length).toBeGreaterThan(40000); expect(rolls.some((r) => r.cameo)).toBe(true);
+    for (let i = 1; i < moves.length; i++) expect(moves[i]! % MOVES_MADE.families).not.toBe(moves[i - 1]! % MOVES_MADE.families);
+    expect(Array.from({ length: 50 }, () => d('calm')).every((r) => r.move === null && !r.burst && r.board === null && !r.cameo)).toBe(true);
+    const one = deck(['only']); expect([one(), one()]).toEqual(['only', 'only']);
+  });
+  test('the dealer covers the whole deck, carries on past it, and differs from person to person', () => {
+    const size = { families: 7, variations: 12 }, a = dealer(size, 1), first = Array.from({ length: 84 }, (_, i) => a(i)); expect([...first].sort((x, y) => x - y)).toEqual(Array.from({ length: 84 }, (_, i) => i));
+    expect(new Set(Array.from({ length: 840 }, (_, i) => a(i))).size).toBe(840); expect(dealer(size, 1)(50)).toBe(first[50]); expect(Array.from({ length: 84 }, (_, i) => dealer(size, 2)(i))).not.toEqual(first);
+  });
+  test('every key animation is its own, starts and ends at rest, and stays in reach', () => {
+    const prints = new Set<string>(), turn = (v = 0) => Math.abs(((v % 360) + 540) % 360 - 180);
+    for (let n = 0; n < moveCount; n++) {
+      const m = makeMove(n, () => 0.4), at = Array.from({ length: 13 }, (_, i) => m.at(i / 12)); prints.add(at.map((p) => Object.values(p).map((v) => v.toFixed(2)).join()).join('|') + m.ms);
+      const [a, z] = [m.at(0), m.at(1)], still = (p: typeof a) => Math.abs(p.x ?? 0) < 1 && Math.abs(p.y ?? 0) < 1 && Math.abs((p.s ?? 1) - 1) < 0.03 && Math.abs((p.o ?? 1) - 1) < 0.03;
+      if (!still(a) || (!still(z) && n % 1 === 0 && Math.floor(n / (MOVES_MADE.families * 11 * 11)) !== 4)) throw new Error(`move ${n} is not at rest: ${JSON.stringify([a, z])}`);
+      for (const p of at) { for (const v of Object.values(p)) if (!Number.isFinite(v)) throw new Error(`move ${n} is not finite`); if (Math.abs(p.x ?? 0) > 130 || Math.abs(p.y ?? 0) > 130) throw new Error(`move ${n} flies off`); }
+      expect(turn(a.r) + turn(a.rx) + turn(a.ry)).toBeLessThan(1);
+    }
+    expect(moveCount).toBeGreaterThan(10000); expect(prints.size).toBe(moveCount);
+    for (let n = moveCount; n < moveCount * 4; n += 997) { const m = makeMove(n, stream(n)); for (let i = 0; i <= 20; i++) for (const v of Object.values(m.at(i / 20))) expect(Number.isFinite(v)).toBe(true); expect(m.ms).toBeLessThan(5000); }
+  });
+  test('every keypad animation stays finite and comes home', () => {
+    const seats: Seat[] = [[0, 0, true], [-120, 90, false], [160, -140, false]].map(([dx, dy, self], i) => ({ dx: dx as number, dy: dy as number, d: Math.hypot(dx as number, dy as number), gx: [0.5, 0.1, 0.9][i], gy: [4, 6, 1][i], self: self as boolean, w: 374 })), prints = new Set<string>();
+    for (let n = 0; n < boardCount * 2; n++) {
+      const all = seats.map((s, i) => makeBoard(n, s, 5, stream(`${n % 7}${i}`)));
+      prints.add(all.map((m) => `${m.delay}/${m.ms}/${[0.2, 0.45, 0.8].map((t) => Object.values(m.at(t)).map((v) => v.toFixed(1)).join()).join(';')}`).join('|'));
+      for (const m of all) { expect(m.delay + m.ms).toBeLessThan(1400); for (const t of [0, 0.3, 0.5, 0.7, 0.9999]) { const p = m.at(t); for (const v of Object.values(p)) if (!Number.isFinite(v)) throw new Error(`board ${n}`); if ((t === 0 || t > 0.99) && (Math.abs(p.x ?? 0) > 2 || Math.abs(p.y ?? 0) > 2 || Math.abs((p.o ?? 1) - 1) > 0.05)) throw new Error(`board ${n} left a key behind at ${t}: ${JSON.stringify(p)}`); } }
+    }
+    expect(boardCount).toBe(BOARDS_MADE.families * BOARDS_MADE.variations); expect(prints.size).toBeGreaterThan(boardCount * 1.6);
+  });
+  test('every burst stays finite and fades out', () => {
+    const check = (name: string, b: { pieces: (typeof BURSTS)[string]['pieces'] }, s: number) => { const ps = b.pieces({ x: 40 + (s % 5) * 80, y: 600, w: 60, W: 390, H: 844, r: stream(s), label: String(s % 10) }); if (!ps.length || ps.length > 26) throw new Error(`${name} has ${ps.length} pieces`); for (const p of ps) { const k = sample(p); for (const v of [...k.x, ...k.y, ...k.s, ...k.o]) if (!Number.isFinite(v)) throw new Error(`${name} is not finite`); if (k.o[k.o.length - 1] >= 0.05) throw new Error(`${name} leaves something behind`); } return ps; };
+    for (const [name, b] of Object.entries(BURSTS)) for (let s = 0; s < 25; s++) check(name, b, s);
+    const prints = new Set<string>(); for (let n = 0; n < burstCount; n++) { const ps = check(`#${n}`, makeBurst(n), 3); prints.add(ps.slice(0, 6).map((p) => `${p.draw}${[0.25, 0.5].map((t) => { const q = p.path(t); return `${q.x.toFixed(1)},${q.y.toFixed(1)},${q.r?.toFixed(0)},${q.s?.toFixed(2)}`; })}`).join('|')); }
+    expect(burstCount).toBe(BURSTS_MADE.families * BURSTS_MADE.variations); expect(burstCount).toBeGreaterThan(8000); expect(prints.size).toBe(burstCount);
+    for (let n = burstCount; n < burstCount * 4; n += 811) check(`#${n}`, makeBurst(n), n); check('rocket#9', burstOf('rocket#9')!, 1); expect(burstOf('nope')).toBeUndefined();
+  });
+  test('the overthinking is always true', () => {
+    const env = { angle: 'rad' as const, vars: {}, fns: {} };
+    let n = 0;
+    for (const v of [0, 1, 2, 4, 7, 12, 60, 99, 1234, 98765, 0.5, 3.14159, -3, -0.25, 1e7, 2.5e-4, 1e15]) for (let s = 0; s < 12; s++) for (const id of identities(v, stream(s))) { const got = compile(id, env)({}); expect(Math.abs(got - v), `${JSON.stringify(id)} = ${got}, not ${v}`).toBeLessThanOrEqual(1e-6 * Math.max(1, Math.abs(v))); n++; }
+    expect(n).toBeGreaterThan(1200); expect(identities(4, stream(1)).length).toBeGreaterThan(8);
+    FAMOUS.forEach((f) => expect(toCells(parse(f)).length, f).toBeGreaterThan(2));
+  });
+  test('shows suit the answer', () => {
+    const roots = { k: 'roots' } as never, real = { k: 'real', v: 4 } as never;
+    for (let i = 0; i < 60; i++) { expect(['overthink', 'working', 'reels']).not.toContain(pickShow({ lines: [[{ c: 'x' }], [{ c: 'y' }]] }, roots, 0)); expect(SHOWS).toContain(pickShow({ lines: [[{ c: '4' }]] }, real, 5)); }
+  });
+});

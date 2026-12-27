@@ -9,7 +9,10 @@ import { Icon } from './src/look/sprites';
 import { loadFace } from './src/look/useFace';
 import { Overlay } from './src/fx/Overlay';
 import { useCurtain } from './src/fx/Curtain';
-import { growMe, lookStore, randomLook, setStill, themeOf, watchInvites } from './src/state/look';
+import { catchUp, evolve, growMe, lookStore, setStill, surprise, themeOf, watchInvites } from './src/state/look';
+import { calcStore } from './src/state/calc';
+import { toText } from './src/math/cells';
+import { bus } from './src/fx/bus';
 import { LookSheet } from './src/screens/LookSheet';
 import { Welcome } from './src/screens/Welcome';
 import { dock, inPopup } from './src/state/browser';
@@ -41,9 +44,10 @@ export default function App() {
     (async () => {
       const calmer = AccessibilityInfo.isReduceMotionEnabled().then(setStill).catch(() => {});
       await restoreAll();
+      catchUp();
       freshen();
-      const { look, surprise, me } = lookStore.get();
-      await Promise.all([loadFace(themeOf(look, surprise, me)), calmer]);
+      const now = lookStore.get();
+      await Promise.all([loadFace(themeOf(now.look, now)), calmer]);
       open(appStore.get().tab);
       setReady(true);
       SplashScreen.hideAsync().catch(() => {});
@@ -58,19 +62,40 @@ function freshen() {
   const s = lookStore.get();
   if (!s.everyOpen) return;
   if (s.look === 'mine' && s.me) lookStore.set({ me: growMe(s.me.name, s.me.vibe, s.me.turn + 1, s.chain) });
-  else lookStore.set({ look: 'surprise', surprise: randomLook() });
+  else if (s.look === 'endless') evolve(null);
+  else surprise();
+}
+
+/** Keeps an endless look moving: after each answer, and on a whim if it's allowed to. */
+function useEvolution() {
+  useEffect(() => {
+    const last = () => calcStore.get().history[calcStore.get().history.length - 1];
+    let seen = last()?.id, wait: ReturnType<typeof setTimeout> | undefined, quiet = 0;
+    const offCalc = calcStore.subscribe(() => {
+      const h = last();
+      if (!h || h.id === seen || calcStore.get().show) return;
+      seen = h.id;
+      quiet = 0;
+      clearTimeout(wait);
+      // Let the answer have its moment first.
+      wait = setTimeout(() => evolve(toText(h.lines[0] ?? h.row)), 1300);
+    });
+    const offPress = bus.on('press', () => { if (lookStore.get().pace === 'whim' && ++quiet > 5 && Math.random() < 0.12) { quiet = 0; evolve(null); } });
+    return () => { offCalc(); offPress(); clearTimeout(wait); };
+  }, []);
 }
 
 function Dressed() {
-  const { look, surprise, me, chaos } = useStore(lookStore, (s) => s);
+  const s = useStore(lookStore, (x) => x), { look, me, chaos } = s;
+  useEvolution();
   const { width, height } = useWindowDimensions();
-  const { theme, curtain } = useCurtain(themeOf(look, surprise, me), chaos === 'calm', width, height);
+  const { theme, curtain } = useCurtain(themeOf(look, s), chaos === 'calm', width, height);
   return (
     <ThemeContext.Provider value={theme}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1, backgroundColor: theme.body }}>
         <Shell />
-        <Overlay w={width} h={height} name={look === 'mine' ? me?.name : undefined} />
+        <Overlay w={width} h={height} name={look === 'mine' || look === 'endless' ? me?.name : undefined} />
         {curtain}
       </View>
     </ThemeContext.Provider>

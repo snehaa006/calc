@@ -3,7 +3,10 @@ import React, { ReactNode, memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { native } from './bus';
 import { sample } from './bursts';
-import { MOVES, moveNames, useChannels } from './moves';
+import { anyMove, play, useChannels } from './moves';
+import { BURSTS_MADE, dealer, makeBurst } from './forge';
+import { dealStore, take } from '../state/deal';
+import { Piece } from './bursts';
 import { FAMOUS, identities } from './identities';
 import { CAPTIONS, ShowKind } from './shows';
 import { MathView } from '../math/MathView';
@@ -16,7 +19,7 @@ import { DisplayTrim } from '../look/Backdrop';
 import type { Entry } from '../state/calc';
 
 type Props = { entry: Entry; kind: string; seed: number; value: number | null; w: number; h: number; onDone: () => void };
-const LENGTH: Record<ShowKind, number> = { overthink: 2350, working: 2300, reels: 1750, storm: 1650, board: 2100, rain: 1800 };
+const LENGTH: Record<ShowKind, number> = { overthink: 2350, working: 2300, reels: 1750, storm: 1650, board: 2100, rain: 1800, swarm: 1900, guess: 1900 };
 
 export const Show = memo(function Show({ entry, kind, seed, value, w, h, onDone }: Props) {
   const t = useTheme();
@@ -39,7 +42,7 @@ export const Show = memo(function Show({ entry, kind, seed, value, w, h, onDone 
       <DisplayTrim t={t} w={w} h={h} />
       <View style={{ flex: 1 }}>
         {act === 'overthink' ? <Overthink v={value ?? 0} seed={seed} entry={entry} /> : act === 'working' ? <Working entry={entry} seed={seed} h={h} /> : act === 'reels' ? <Reels entry={entry} seed={seed} />
-          : act === 'board' ? <Board seed={seed} w={w} h={h} /> : act === 'rain' ? <Rain seed={seed} w={w} h={h} /> : <Storm seed={seed} w={w} h={h} />}
+          : act === 'board' ? <Board seed={seed} w={w} h={h} /> : act === 'rain' ? <Rain seed={seed} w={w} h={h} /> : act === 'swarm' ? <Swarm seed={seed} w={w} h={h} /> : act === 'guess' ? <Guess v={value ?? 0} seed={seed} /> : <Storm seed={seed} w={w} h={h} />}
       </View>
       <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 6 }}>
         <Text style={{ color: t.lcdInk, fontFamily: t.font.medium, fontSize: 14 * t.font.scale }}>{captions[half]}…</Text>
@@ -50,9 +53,9 @@ export const Show = memo(function Show({ entry, kind, seed, value, w, h, onDone 
 });
 
 /** Enters with a different move each time it is used. */
-export function Enter({ children, seed, names = moveNames.big }: { children: ReactNode; seed: number; names?: string[] }) {
+export function Enter({ children, seed }: { children: ReactNode; seed: number }) {
   const ch = useChannels();
-  useEffect(() => { const r = stream(seed); ch.reset(); MOVES[names[Math.floor(r() * names.length)]](ch, r).start(); }, [ch, names, seed]);
+  useEffect(() => { ch.reset(); play(ch, anyMove(stream(seed))).start(); }, [ch, seed]);
   return <Animated.View style={ch.style}>{children}</Animated.View>;
 }
 
@@ -104,6 +107,30 @@ function Reel({ digit, i, n, size, seed }: { digit: number; i: number; n: number
   return <View style={{ height: cell, width: size * 0.74, marginHorizontal: 1, overflow: 'hidden', backgroundColor: t.lcdLine, borderRadius: t.shape === 'pixel' ? 0 : 5 }}><Animated.View style={{ transform: [{ translateY: y }] }}>{strip.map((d, k) => <View key={k} style={{ height: cell, alignItems: 'center', justifyContent: 'center' }}><Text allowFontScaling={false} style={{ color: t.lcdInk, fontFamily: t.font.bold, fontSize: size * t.font.scale }}>{d}</Text></View>)}</Animated.View></View>;
 }
 
+/** A made-to-order cloud of digits and drawings that never gathers the same way twice. */
+function Swarm({ seed, w, h }: { seed: number; w: number; h: number }) {
+  const t = useTheme();
+  const [parts] = useState(() => {
+    const r = stream(seed), n = dealer(BURSTS_MADE, dealStore.get().salt + 3)(take('swarm')), R = Math.min(w * 0.36, h * 0.3);
+    return makeBurst(n, { count: 24, R, ms: 1800 }).pieces({ x: w / 2, y: Math.max(R * 0.9, h * 0.4), w: 40, W: w, H: h, r }).map((p) => ({ p, k: sample(p), size: Math.max(16, p.size), g: null, art: p.pick }));
+  });
+  const art = PACKED[t.pack].art, dot = (p: Piece) => <View style={{ width: p.size, height: p.size, borderRadius: p.draw === 'chip' ? 2 : p.size, borderWidth: p.draw === 'ring' ? 3 : 0, borderColor: t.accent, backgroundColor: p.draw === 'ring' ? undefined : p.tint % 3 ? t.accent : t.lcdInk }} />;
+  return <Flight parts={parts} ms={1800} draw={({ p, size }) => (p!.draw === 'art' ? <Sprite name={art[p!.pick % art.length]} size={size} a={t.accent} b={t.lcdInk} ink={t.outline} /> : p!.draw === 'digit' ? <Glyph s={String(p!.pick % 10)} size={size} /> : p!.draw === 'label' ? <Glyph s={GLYPHS[p!.pick % GLYPHS.length]} size={size} /> : dot(p!))} />;
+}
+
+/** Confident wrong answers, crossed out one by one. */
+function Guess({ v, seed }: { v: number; seed: number }) {
+  const t = useTheme();
+  const [tries] = useState(() => { const r = stream(seed), near = [v + (r() < 0.5 ? 1 : -1), v * 10, v + Math.round((r() - 0.5) * 40), -v, v / 2, Math.round(v) + 0.5, 42, 7, 0].filter((x, i, a) => Math.abs(x - v) > 1e-9 && a.indexOf(x) === i); return Array.from({ length: 4 }, () => near.splice(Math.floor(r() * near.length), 1)[0]).map((x) => String(Number(x.toPrecision(6))).replace('-', '−')); });
+  const [i, setI] = useState(0);
+  useEffect(() => { const tick = setInterval(() => setI((n) => Math.min(tries.length, n + 1)), 420); return () => clearInterval(tick); }, [tries]);
+  return (
+    <View style={[middle, { gap: 4 }]}>
+      {tries.slice(0, i + 1).map((x, k) => <Enter key={k} seed={seed + k}><View style={{ opacity: k < i ? 0.5 : 1 }}><Text allowFontScaling={false} style={{ color: t.lcdInk, fontFamily: t.font.bold, fontSize: (k < i ? 19 : 36) * t.font.scale }}>{k < i ? x : `${x}?`}</Text>{k < i && <View style={{ position: 'absolute', left: -6, right: -6, top: '48%', height: 3, borderRadius: 2, backgroundColor: t.accent, transform: [{ rotate: '-5deg' }] }} />}</View></Enter>)}
+    </View>
+  );
+}
+
 /** Symbols fall into the middle of the display and vanish. */
 const GLYPHS = '0123456789+−×÷=π√∞ΣΔ%()'.split('');
 function Storm({ seed, w, h }: { seed: number; w: number; h: number }) {
@@ -115,7 +142,7 @@ function Rain({ seed, w, h }: { seed: number; w: number; h: number }) {
   const [parts] = useState(() => { const r = stream(seed), cols = 11; return Array.from({ length: 44 }, (_, i) => { const x = ((i % cols) + 0.5) * (w / cols), wait = r() * 0.55, size = 17 + r() * 13; return { g: GLYPHS[Math.floor(r() * 16)], size, art: i, k: sample({ draw: 'art', size: 1, pick: 0, tint: 0, path: (q) => { const e = Math.max(0, q - wait) / 0.45; return { x, y: -30 + (h + 30) * e, s: 1, o: e > 0 && e < 1 ? 1 - e * 0.55 : 0 }; } }) }; }); });
   return <Flight parts={parts} ms={1750} draw={(p) => <Glyph s={p.g!} size={p.size} />} />;
 }
-type Part = { g: string | null; size: number; art: number; k: ReturnType<typeof sample> };
+type Part = { g: string | null; size: number; art: number; k: ReturnType<typeof sample>; p?: Piece };
 function Flight({ parts, ms, draw }: { parts: Part[]; ms: number; draw: (p: Part) => ReactNode }) {
   const [clock] = useState(() => new Animated.Value(0));
   useEffect(() => { const a = Animated.timing(clock, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: native }); a.start(); return () => a.stop(); }, [clock, ms]);
@@ -133,5 +160,5 @@ function Board({ seed, w, h }: { seed: number; w: number; h: number }) {
   const [items] = useState(() => { const r = stream(seed), pool = [...FAMOUS]; return Array.from({ length: 10 }, (_, i) => { const row = toCells(parse(pool.splice(Math.floor(r() * pool.length), 1)[0])); return { row, x: w * (i % 2 ? 0.42 + r() * 0.2 : 0.02 + r() * 0.12), y: (h - 90) * (Math.floor(i / 2) / 5) + r() * 16, turn: r() * 16 - 8, size: 15 + r() * 7 }; }).sort(() => r() - 0.5); });
   const [n, setN] = useState(1);
   useEffect(() => { const tick = setInterval(() => setN((x) => Math.min(items.length, x + 1)), 150); return () => clearInterval(tick); }, [items.length]);
-  return <>{items.slice(0, n).map((q, i) => <View key={i} style={{ position: 'absolute', left: q.x, top: q.y, transform: [{ rotate: `${q.turn}deg` }] }}><Enter seed={seed + i} names={['pop', 'jelly', 'swing']}><MathView row={q.row} size={q.size} color={i % 3 === 2 ? t.accent : t.lcdInk} /></Enter></View>)}</>;
+  return <>{items.slice(0, n).map((q, i) => <View key={i} style={{ position: 'absolute', left: q.x, top: q.y, transform: [{ rotate: `${q.turn}deg` }] }}><Enter seed={seed + i}><MathView row={q.row} size={q.size} color={i % 3 === 2 ? t.accent : t.lcdInk} /></Enter></View>)}</>;
 }

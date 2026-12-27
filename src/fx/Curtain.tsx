@@ -2,20 +2,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { native } from './bus';
-import { deck } from './director';
+import { ORDER, dealer } from './forge';
+import { dealStore, take } from '../state/deal';
+import { stream } from '../look/genes';
 import { Theme } from '../look/theme';
 import { loadFace } from '../look/useFace';
 import { Buddy } from '../look/Buddy';
 
-const STYLES = ['iris', 'blinds', 'tiles', 'swipe', 'curtain'] as const;
-const next = deck(STYLES);
+type Style = { grid: [number, number]; order: number; cover: number; exit: number; seed: number };
+const GRIDS: [number, number][] = [[5, 8], [1, 10], [8, 1], [3, 5], [6, 6], [2, 7], [1, 1]];
+const COVERS = 7;
+export const CURTAINS_MADE = { families: COVERS, variations: GRIDS.length * ORDER.length * 2 };
+/** Curtain number `n`: how the screen is cut up, who moves first, and how each tile covers. */
+export function makeCurtain(n: number, seed: number): Style {
+  let v = Math.floor(n / COVERS);
+  const grid = GRIDS[v % GRIDS.length]; v = Math.floor(v / GRIDS.length);
+  return { cover: n % COVERS, grid, order: v % ORDER.length, exit: Math.floor(v / ORDER.length) % 2, seed };
+}
 
 /** Follows `want`, but only after its lettering has loaded and the curtain is down. */
 export function useCurtain(want: Theme, calm: boolean, w: number, h: number): { theme: Theme; curtain: React.ReactNode } {
   const [theme, setTheme] = useState(want);
-  const [play, setPlay] = useState<{ to: Theme; style: (typeof STYLES)[number]; key: number } | null>(null);
+  const [play, setPlay] = useState<{ to: Theme; style: Style; key: number } | null>(null);
   const [clock] = useState(() => new Animated.Value(0));
-  const shown = useRef(want);
+  const shown = useRef(want), lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (want === shown.current) return;
     let on = true;
@@ -23,29 +33,36 @@ export function useCurtain(want: Theme, calm: boolean, w: number, h: number): { 
       if (!on) return;
       shown.current = want;
       if (calm) { setTheme(want); return; }
+      clearTimeout(lift.current);
       clock.setValue(0);
-      setPlay({ to: want, style: next(), key: Date.now() });
-      const run = (toValue: number) => Animated.timing(clock, { toValue, duration: 330, easing: Easing.inOut(Easing.cubic), useNativeDriver: native });
-      run(1).start(({ finished }) => { if (!finished) return; setTheme(want); setTimeout(() => run(2).start(({ finished: f }) => { if (f) setPlay(null); }), 160); });
+      setPlay({ to: want, style: makeCurtain(dealer(CURTAINS_MADE, dealStore.get().salt + 4)(take('curtain')), Date.now()), key: Date.now() });
+      const run = (toValue: number) => Animated.timing(clock, { toValue, duration: 360, easing: Easing.inOut(Easing.cubic), useNativeDriver: native });
+      run(1).start(({ finished }) => { if (!finished) return; setTheme(want); lift.current = setTimeout(() => run(2).start(({ finished: f }) => { if (f) setPlay(null); }), 160); });
     });
     return () => { on = false; };
   }, [want, calm, clock]);
   return { theme, curtain: play && <Curtain key={play.key} t={play.to} style={play.style} clock={clock} w={w} h={h} /> };
 }
 
-function Curtain({ t, style, clock, w, h }: { t: Theme; style: (typeof STYLES)[number]; clock: Animated.Value; w: number; h: number }) {
-  const colors = [t.body, t.keys.op.face, t.keys.go.face, t.lcd], at = (a: number, b: number, c: number, from = 0, to = 1) => clock.interpolate({ inputRange: [0, from + 0.0001, to, 2 - to, 2 - from - 0.0001, 2], outputRange: [a, a, b, b, c, c] });
-  const D = Math.hypot(w, h);
-  let inner: React.ReactNode;
-  if (style === 'iris') inner = colors.slice(0, 3).reverse().map((c, i) => <Animated.View key={i} style={{ position: 'absolute', left: w / 2 - D / 2, top: h / 2 - D / 2, width: D, height: D, borderRadius: D / 2, backgroundColor: c, transform: [{ scale: at(0.001, 1.05, 0.001, i * 0.18) }] }} />);
-  else if (style === 'swipe') inner = colors.slice(0, 3).reverse().map((c, i) => <Animated.View key={i} style={[StyleSheet.absoluteFill, { backgroundColor: c, transform: [{ translateX: at(-w * 1.05, 0, w * 1.05, i * 0.18) }] }]} />);
-  else if (style === 'curtain') inner = [0, 1].map((i) => <Animated.View key={i} style={{ position: 'absolute', top: 0, bottom: 0, width: w / 2 + 1, left: i ? w / 2 : 0, backgroundColor: colors[i], transform: [{ translateX: at(i ? w : -w, 0, i ? w : -w) }] }} />);
-  else if (style === 'blinds') inner = Array.from({ length: 9 }, (_, i) => <Animated.View key={i} style={{ position: 'absolute', left: 0, right: 0, top: (h / 9) * i, height: h / 9 + 1, backgroundColor: colors[i % 2 ? 1 : 0], transform: [{ scaleY: at(0.001, 1, 0.001, (i / 9) * 0.5) }] }} />);
-  else inner = Array.from({ length: 40 }, (_, i) => { const c = i % 5, r = Math.floor(i / 5); return <Animated.View key={i} style={{ position: 'absolute', left: (w / 5) * c, top: (h / 8) * r, width: w / 5 + 1, height: h / 8 + 1, backgroundColor: colors[(c * 2 + r * 3) % 4], transform: [{ scale: at(0.001, 1, 0.001, ((c + r) / 12) * 0.55) }] }} />; });
+function Curtain({ t, style, clock, w, h }: { t: Theme; style: Style; clock: Animated.Value; w: number; h: number }) {
+  const colors = [t.body, t.keys.op.face, t.keys.go.face, t.lcd, t.keys.wipe.face];
+  const on = (a: number, b: number, c: number, wait: number) => { const from = wait * 0.55, to = from + 0.44, back = style.exit ? 1 + from : 1.55 - from; return clock.interpolate({ inputRange: [0, from + 0.0001, to, back + 0.0002, back + 0.445, 2.001], outputRange: [a, a, b, b, c, c] }); };
+  const [tiles] = useState(() => {
+    const [cols, rows] = style.grid, r = stream(style.seed), from = { x: r() * w, y: r() * h }, tw = w / cols, th = h / rows, reach = 460 / Math.hypot(w, h), odd = Math.floor(r() * 5);
+    return Array.from({ length: cols * rows }, (_, i) => {
+      const c = i % cols, q = Math.floor(i / cols), dx = ((c + 0.5) * tw - from.x) * reach, dy = ((q + 0.5) * th - from.y) * reach;
+      const wait = Math.min(1, Math.max(0, ORDER[style.order]({ dx, dy, d: Math.hypot(dx, dy), gx: (c + 0.5) / cols, gy: (q / rows) * 8, self: false, w }, r)));
+      return { left: c * tw, top: q * th, width: tw + 1, height: th + 1, wait, color: colors[(c * 2 + q * 3 + odd) % 5], side: (c + q) % 2 ? 1 : -1 };
+    });
+  });
+  const spin = (wait: number, side: number) => clock.interpolate({ inputRange: [0, wait * 0.55 + 0.0001, wait * 0.55 + 0.44, 2.001], outputRange: [`${side * 180}deg`, `${side * 180}deg`, '0deg', '0deg'] });
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 40, overflow: 'hidden' }]}>
-      {inner}
-      <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', opacity: at(0, 1, 0, 0.5), transform: [{ scale: at(0.2, 1, 2.4, 0.5) }] }]}><Buddy kind={t.buddy} t={t} size={150} still /></Animated.View>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 40, overflow: 'hidden' }]}>
+      {tiles.map(({ wait, color, side, ...box }, i) => {
+        const k = style.cover, transform = k === 0 ? [{ scale: on(0.001, 1, 0.001, wait) }] : k === 1 ? [{ translateY: on(-h - 10, 0, h + 10, wait) }] : k === 2 ? [{ translateX: on(side * (w + 10), 0, -side * (w + 10), wait) }] : k === 3 ? [{ scaleX: on(0.001, 1, 0.001, wait) }] : k === 4 ? [{ rotate: spin(wait, side) }, { scale: on(0.001, 1, 0.001, wait) }] : k === 5 ? [{ scaleY: on(0.001, 1, 0.001, wait) }] : [{ scale: on(1.7, 1, 1.7, wait) }];
+        return <Animated.View key={i} style={{ position: 'absolute', ...box, backgroundColor: color, opacity: k === 6 ? on(0, 1, 0, wait) : 1, transform }} />;
+      })}
+      <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', opacity: on(0, 1, 0, 0.9), transform: [{ scale: on(0.2, 1, 2.4, 0.9) }] }]}><Buddy kind={t.buddy} t={t} size={150} still /></Animated.View>
     </View>
   );
 }

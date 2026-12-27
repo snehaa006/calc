@@ -8,7 +8,7 @@ import { Buddy } from '../look/Buddy';
 import { Backdrop } from '../look/Backdrop';
 import { InkContext, ThemeContext, Theme, useTheme } from '../look/theme';
 import { VIBES, Vibe } from '../look/genes';
-import { growMe, lookStore, personTheme, Person } from '../state/look';
+import { catchUp, growMe, lookStore, personTheme, Person } from '../state/look';
 import { useStore } from '../state/store';
 import { useFace } from '../look/useFace';
 
@@ -29,10 +29,12 @@ function Card({ t, invite, onDone }: { t: Theme; invite: Person[] | null; onDone
   const place = (invite?.length ?? 0) + before + 1;
   const finish = (name: string, vibe: Vibe | null) => {
     const chain = invite ?? lookStore.get().chain;
-    lookStore.set({ me: growMe(name, vibe, 0, chain), chain, before: invite ? before : lookStore.get().before, look: 'mine', met: true, invite: null });
+    const me = growMe(name, vibe, 0, chain);
+    // It starts as theirs alone, then keeps evolving from there.
+    lookStore.set({ me, chain, before: invite ? before : lookStore.get().before, look: 'endless', flow: { code: me.genes, name: me.name, gen: 0 }, met: true, invite: null });
     onDone();
   };
-  const skip = () => { lookStore.set({ met: true, invite: null }); onDone(); };
+  const skip = () => { lookStore.set({ met: true, invite: null }); catchUp(); onDone(); };
   return (
     <View testID="welcome" style={[StyleSheet.absoluteFill, { backgroundColor: t.body, zIndex: 30 }]}>
       <Backdrop t={t} w={width} h={height} />
@@ -40,7 +42,7 @@ function Card({ t, invite, onDone }: { t: Theme; invite: Person[] | null; onDone
         <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center', gap: 14 }}>
           <View style={{ alignItems: 'center' }}><Buddy kind={t.buddy} t={t} size={height < 640 ? 84 : 130} /></View>
           <Text accessibilityRole="header" style={{ color: t.bodyInk, fontFamily: t.font.bold, fontSize: 32 * t.font.scale, lineHeight: 37 * Math.max(1, t.font.scale), textAlign: 'center' }}>{from ? `${from.name} passed you this calculator` : 'Whose calculator is this?'}</Text>
-          <Label style={{ textAlign: 'center' }}>{from ? `You’re number ${place} in the chain. Tell it your name and it turns into yours, keeping two things from ${from.name}.` : 'Tell it your name and it grows a look nobody else has.'}</Label>
+          <Label style={{ textAlign: 'center' }}>{from ? `You’re number ${place} in the chain. Tell it your name and it turns into yours, keeping two things from ${from.name}.` : 'Tell it your name and it grows a look nobody else has. Then every answer changes it again.'}</Label>
           {invite && invite.length > 1 && <ChainRow people={invite} />}
           <MakeMine onMake={finish} title={from ? 'Make it mine' : 'Grow my look'} />
           <Pressable accessibilityRole="button" hitSlop={10} onPress={skip} style={{ alignSelf: 'center', padding: 8 }}><Text style={{ color: t.bodyInk, fontFamily: t.font.medium, fontSize: 15 * t.font.scale, textDecorationLine: 'underline' }}>Just let me calculate</Text></Pressable>

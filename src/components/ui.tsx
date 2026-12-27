@@ -7,7 +7,7 @@ import { Row, fit } from '../math/cells';
 import { fields, fieldNodes } from '../state/fields';
 import { useStore } from '../state/store';
 import { tick } from '../fx/tick';
-import { MOVES, moveNames, useChannels } from '../fx/moves';
+import { MOVES, anyMove, play as perform, useChannels } from '../fx/moves';
 import { chaosNow } from '../state/look';
 
 export function Label({ children, style, dim, bold, size = 15 }: { children: ReactNode; style?: StyleProp<TextStyle>; dim?: boolean; bold?: boolean; size?: number }) {
@@ -41,7 +41,7 @@ export function Button({ title, onPress, quiet, compact, style, label }: { title
   const t = useTheme();
   const c = quiet ? t.keys.fn : t.keys.go, line = t.shape === 'chalk';
   const ch = useChannels();
-  const play = () => { ch.reset(); const names = chaosNow() === 'calm' ? moveNames.calm : moveNames.big; MOVES[names[Math.floor(Math.random() * names.length)]](ch, Math.random).start(); };
+  const play = () => { ch.reset(); (chaosNow() === 'calm' ? MOVES.press(ch, Math.random) : perform(ch, anyMove(Math.random))).start(); };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} hitSlop={4} onPress={() => { tick(); play(); onPress(); }} style={style}>
       {({ pressed }) => (

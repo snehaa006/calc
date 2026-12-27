@@ -1,7 +1,7 @@
 /** The layer above everything where bursts and visitors play. It never blocks a tap. */
 import React, { memo, useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { BURSTS, Piece, sample } from './bursts';
+import { Piece, burstOf, sample } from './bursts';
 import { bus, native } from './bus';
 import { PACKED, Sprite } from '../look/sprites';
 import { Buddy } from '../look/Buddy';
@@ -10,7 +10,7 @@ import { readable } from '../look/color';
 import { Theme, useTheme } from '../look/theme';
 
 type Shot = { key: number; kind: string; x: number; y: number; w: number; label: string; color: string; seed: number };
-const MOST = 5;
+const MOST = 4;
 
 export function Overlay({ w, h, name }: { w: number; h: number; name?: string }) {
   const t = useTheme();
@@ -34,9 +34,9 @@ export function Overlay({ w, h, name }: { w: number; h: number; name?: string })
 
 const Shoot = memo(function Shoot({ shot, t, w, h, name, done }: { shot: Shot; t: Theme; w: number; h: number; name?: string; done: () => void }) {
   const [clock] = useState(() => new Animated.Value(0));
-  const [pieces] = useState(() => { const b = BURSTS[shot.kind]; return b ? b.pieces({ x: shot.x, y: shot.y, w: shot.w, W: w, H: h, r: stream(shot.seed) }).map((p) => ({ p, k: sample(p) })) : []; });
+  const [pieces] = useState(() => { const b = burstOf(shot.kind); return b ? b.pieces({ x: shot.x, y: shot.y, w: shot.w, W: w, H: h, r: stream(shot.seed), label: shot.label }).map((p) => ({ p, k: sample(p) })) : []; });
   useEffect(() => {
-    const run = Animated.timing(clock, { toValue: 1, duration: BURSTS[shot.kind]?.ms ?? 1, easing: Easing.linear, useNativeDriver: native });
+    const run = Animated.timing(clock, { toValue: 1, duration: burstOf(shot.kind)?.ms ?? 1, easing: Easing.linear, useNativeDriver: native });
     run.start(({ finished }) => { if (finished) done(); });
     return () => run.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,7 +57,7 @@ const Shoot = memo(function Shoot({ shot, t, w, h, name, done }: { shot: Shot; t
 
 /** Every piece gets a real box centred on the origin; Android may clip children of a zero-sized view. */
 function boxOf(p: Piece): ViewStyle {
-  const [w, h] = p.draw === 'word' ? [320, 200] : p.draw === 'label' ? [Math.max(120, p.size * 4), p.size * 1.6] : p.draw === 'line' ? [p.size, 4] : [p.size, p.size];
+  const [w, h] = p.draw === 'word' ? [320, 200] : p.draw === 'label' || p.draw === 'digit' ? [Math.max(120, p.size * 4), p.size * 1.6] : p.draw === 'line' ? [p.size, 4] : [p.size, p.size];
   return { position: 'absolute', width: w, height: h, left: -w / 2, top: -h / 2, alignItems: 'center', justifyContent: 'center' };
 }
 
@@ -66,7 +66,7 @@ function Look({ p, shot, t, name }: { p: Piece; shot: Shot; t: Theme; name?: str
   // Four offset copies make an outline that holds up on any background.
   const words = (text: string, size: number, color: string, halo: string) => (
     <View>
-      {[[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].map(([x, y], i) => <Text key={i} allowFontScaling={false} style={{ position: 'absolute', left: x, top: y, paddingHorizontal: 4, fontFamily: t.font.bold, fontSize: size * t.font.scale, color: halo }}>{text}</Text>)}
+      {(size < 30 ? [[1.3, 1.3]] : [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]).map(([x, y], i) => <Text key={i} allowFontScaling={false} style={{ position: 'absolute', left: x, top: y, paddingHorizontal: 4, fontFamily: t.font.bold, fontSize: size * t.font.scale, color: halo }}>{text}</Text>)}
       <Text allowFontScaling={false} style={{ paddingHorizontal: 4, fontFamily: t.font.bold, fontSize: size * t.font.scale, color }}>{text}</Text>
     </View>
   );
@@ -75,6 +75,7 @@ function Look({ p, shot, t, name }: { p: Piece; shot: Shot; t: Theme; name?: str
     case 'art': return name && p.pick % 9 === 0 ? words([...name][0].toUpperCase(), p.size * 1.1, tint, readable(tint)) : <Sprite name={pack.art[p.pick % pack.art.length]} size={p.size} a={tint} b={other} ink={t.outline} />;
     case 'word': { const text = pack.words[p.pick % pack.words.length], s = Math.max(p.size * 3, text.length * p.size * 0.78); return <><View style={{ position: 'absolute' }}><Sprite name="burst" size={s} a={tint} b={other} ink={t.outline} /></View>{words(text, p.size * (text.length > 5 ? 0.72 : 0.9), readable(tint), tint)}</>; }
     case 'label': return words(shot.label, p.size, shot.color, readable(shot.color));
+    case 'digit': return words(String(p.pick % 10), p.size, tint, readable(tint));
     case 'dot': return <View style={{ width: p.size, height: p.size, borderRadius: p.size / 2, backgroundColor: tint }} />;
     case 'chip': return <View style={{ width: p.size, height: p.size, borderRadius: 2, backgroundColor: p.pick % 3 ? shot.color : tint }} />;
     case 'ring': return <View style={{ width: p.size, height: p.size, borderRadius: p.size / 2, borderWidth: 5, borderColor: tint }} />;

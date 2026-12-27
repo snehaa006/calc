@@ -8,7 +8,7 @@ export type Press = { id: string; x: number; y: number; w: number; h: number; gx
 type Events = {
   press: Press;
   /** One event that every key joins in on. */
-  board: { name: string; from: Press; seed: number };
+  board: { n: number; from: Press; seed: number };
   answer: { x: number; y: number };
   oops: null;
   think: null;

@@ -11,6 +11,13 @@ import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
 import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
 import { PatrickHand_400Regular } from '@expo-google-fonts/patrick-hand/400Regular';
 import { CabinSketch_700Bold } from '@expo-google-fonts/cabin-sketch/700Bold';
+import { Righteous_400Regular } from '@expo-google-fonts/righteous/400Regular';
+import { Bungee_400Regular } from '@expo-google-fonts/bungee/400Regular';
+import { Audiowide_400Regular } from '@expo-google-fonts/audiowide/400Regular';
+import { PermanentMarker_400Regular } from '@expo-google-fonts/permanent-marker/400Regular';
+import { SpaceMono_700Bold } from '@expo-google-fonts/space-mono/700Bold';
+import { Comfortaa_700Bold } from '@expo-google-fonts/comfortaa/700Bold';
+import { TitanOne_400Regular } from '@expo-google-fonts/titan-one/400Regular';
 import { Jersey15_400Regular } from '@expo-google-fonts/jersey-15/400Regular';
 
 export type Face = {
@@ -43,5 +50,12 @@ export const FACES = {
   fredoka: make('Fredoka_500Medium', 'Fredoka_600SemiBold', 0.369, 1, '≤≥πθ∞√∫ΣΠ', { Fredoka_500Medium, Fredoka_600SemiBold }),
   chalk: { ...make('PatrickHand_400Regular', 'PatrickHand_400Regular', 0.365, 1.07, 'θΣΠ', { PatrickHand_400Regular, CabinSketch_700Bold }), key: { family: 'CabinSketch_700Bold', scale: 1.12, base: 0.2875 } },
   pixel: make('Jersey15_400Regular', 'Jersey15_400Regular', 0.2778, 1.25, '≤≥πθ∞√∫ΣΠ', { Jersey15_400Regular }),
+  righteous: make('Righteous_400Regular', 'Righteous_400Regular', 0.364, 1, '≤≥θ√∫ΣΠ', { Righteous_400Regular }),
+  bungee: make('Bungee_400Regular', 'Bungee_400Regular', 0.36, 0.88, 'θΣΠ', { Bungee_400Regular }),
+  audiowide: make('Audiowide_400Regular', 'Audiowide_400Regular', 0.3523, 0.9, '≤≥πθ∞√∫ΣΠ', { Audiowide_400Regular }),
+  marker: make('PermanentMarker_400Regular', 'PermanentMarker_400Regular', 0.396, 0.95, '≤≥πθ∞√∫ΣΠ', { PermanentMarker_400Regular }),
+  mono: make('SpaceMono_700Bold', 'SpaceMono_700Bold', 0.3795, 0.9, 'θΣΠ', { SpaceMono_700Bold }),
+  comfortaa: make('Comfortaa_700Bold', 'Comfortaa_700Bold', 0.3235, 0.92, '', { Comfortaa_700Bold }),
+  titan: make('TitanOne_400Regular', 'TitanOne_400Regular', 0.3975, 0.97, '≤≥πθ∞√∫ΣΠ', { TitanOne_400Regular }),
 } satisfies Record<string, Face>;
 export type FaceId = keyof typeof FACES;
