@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { performers } from './src/keypad/Key';
 import { tick } from './src/fx/tick';
 import { CalcScreen } from './src/screens/CalcScreen';
 import { GraphScreen } from './src/screens/GraphScreen';
+import { TricksScreen } from './src/screens/TricksScreen';
 import { SolveScreen } from './src/screens/SolveScreen';
 import { MatrixScreen } from './src/screens/MatrixScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
@@ -30,7 +31,7 @@ import { ConvertScreen } from './src/screens/ConvertScreen';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const TABS: { id: Tab; name: string; screen: React.ComponentType }[] = [
-  { id: 'calc', name: 'Calc', screen: CalcScreen }, { id: 'graph', name: 'Graph', screen: GraphScreen }, { id: 'solve', name: 'Solve', screen: SolveScreen },
+  { id: 'calc', name: 'Calc', screen: CalcScreen }, { id: 'tricks', name: 'Tricks', screen: TricksScreen }, { id: 'graph', name: 'Graph', screen: GraphScreen }, { id: 'solve', name: 'Solve', screen: SolveScreen },
   { id: 'matrix', name: 'Matrix', screen: MatrixScreen }, { id: 'stats', name: 'Stats', screen: StatsScreen }, { id: 'convert', name: 'Convert', screen: ConvertScreen },
 ];
 
@@ -92,9 +93,12 @@ function Shell() {
   useEffect(() => watchInvites(blur), []);
   const greeting = !met || !!invite;
   useEffect(() => { if (greeting || sheet) blur(); }, [greeting, sheet]);
-  const size = (width < 350 ? 12 : width < 380 ? 13.5 : 15) * t.font.scale * (t.font.scale > 1.3 ? 0.88 : 1) * (inPopup ? 0.86 : 1);
+  const size = (width < 350 ? 12 : width < 380 ? 13 : width < 430 ? 14 : 15) * t.font.scale * (t.font.scale > 1.3 ? 0.88 : 1) * (inPopup ? 0.9 : 1);
   const tab = useStore(appStore, (s) => s.tab);
   const focus = useStore(fields, (s) => s.focus);
+  // The row of tabs scrolls; keep the chosen one in view.
+  const tabs = useRef<React.ComponentRef<typeof ScrollView>>(null), spots = useRef<Record<string, number>>({});
+  useEffect(() => { const go = setTimeout(() => tabs.current?.scrollTo({ x: Math.max(0, (spots.current[tab] ?? 0) - 90), animated: true }), 60); return () => clearTimeout(go); }, [tab]);
   useHardwareKeys();
   const Screen = TABS.find((x) => x.id === tab)!.screen;
   return (
@@ -102,13 +106,15 @@ function Shell() {
     <View style={[styles.outer, { backgroundColor: t.body }]}>
       <Backdrop t={t} w={width} h={height} />
       <View style={[styles.app, { paddingTop: inset.top, paddingBottom: focus ? 0 : inset.bottom }]}>
-        <View accessibilityRole="tablist" style={styles.tabs}>
-          {TABS.map((x) => (
-            <Pressable key={x.id} testID={`tab-${x.id}`} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }} onPress={() => { tick(); open(x.id); }} style={styles.tab}>
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ paddingHorizontal: 2, fontFamily: tab === x.id ? t.font.bold : t.font.regular, fontSize: size, color: tab === x.id ? t.bodyInk : t.bodyDim }}>{x.name}</Text>
-              <View style={{ height: 3, width: 22, borderRadius: 2, marginTop: 4, backgroundColor: tab === x.id ? t.bodyInk : 'transparent' }} />
-            </Pressable>
-          ))}
+        <View style={styles.bar}>
+          <ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flex: 1 }} contentContainerStyle={styles.tabs} keyboardShouldPersistTaps="always">
+            {TABS.map((x) => (
+              <Pressable key={x.id} testID={`tab-${x.id}`} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }} onLayout={(e) => { spots.current[x.id] = e.nativeEvent.layout.x; }} onPress={() => { tick(); open(x.id); }} style={styles.tab}>
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ paddingHorizontal: 1, fontFamily: tab === x.id ? t.font.bold : t.font.regular, fontSize: size, color: tab === x.id ? t.bodyInk : t.bodyDim }}>{x.name}</Text>
+                <View style={{ height: 3, width: 22, borderRadius: 2, marginTop: 4, backgroundColor: tab === x.id ? t.bodyInk : 'transparent' }} />
+              </Pressable>
+            ))}
+          </ScrollView>
           {inPopup && <Pressable testID="dock" accessibilityRole="button" accessibilityLabel="Dock at the side so it stays open" hitSlop={4} onPress={dock} style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}><Icon name="dock" size={21} color={t.bodyInk} /></Pressable>}
           <Pressable testID="looks" accessibilityRole="button" accessibilityLabel="Change the look" hitSlop={8} onPress={() => { tick(); lookStore.set({ sheet: true }); }} style={{ width: 34, height: 34, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 5 : 17, backgroundColor: t.keys.go.face, borderWidth: 2, borderColor: t.outline, alignItems: 'center', justifyContent: 'center' }}><Icon name="look" size={19} color={t.keys.go.ink} /></Pressable>
         </View>
@@ -154,6 +160,7 @@ const PLAYS: Record<string, string> = { '+': 'Plus', '-': 'Minus', '*': 'Times',
 const styles = StyleSheet.create({
   outer: { flex: 1, alignItems: 'center' },
   app: { flex: 1, width: '100%', maxWidth: 520 },
-  tabs: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 4, paddingRight: 10 },
-  tab: { alignItems: 'center', paddingTop: 10, paddingBottom: 6, paddingHorizontal: 2, minHeight: 44 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 10 },
+  tabs: { flexGrow: 1, justifyContent: 'space-between', alignItems: 'center', paddingLeft: 4, paddingRight: 6 },
+  tab: { alignItems: 'center', paddingTop: 10, paddingBottom: 6, paddingHorizontal: 3, minHeight: 44 },
 });

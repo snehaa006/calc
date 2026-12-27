@@ -10,6 +10,8 @@ import { evaluate } from '../engine/calc';
 import { present } from '../math/present';
 import { fit, span, toText } from '../math/cells';
 import { useTheme } from '../look/theme';
+import { suggest } from '../tricks/suggest';
+import { openTrick } from '../state/tricks';
 import { Display } from '../look/Display';
 import { Buddy } from '../look/Buddy';
 import { Enter, Show } from '../fx/Show';
@@ -95,7 +97,10 @@ function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; f
   const abreast = tight && lines.length > 1 && lines.every((r) => span(r) <= 14);
   const many = lines.length > 2 || abreast;
   const big = last && !many ? 38 : 24;
+  const angle = useStore(calcStore, (s) => s.angle);
+  const tip = useMemo(() => (last ? suggest(toText(h.row), angle)[0] : undefined), [last, h.row, angle]);
   const extras = [
+    tip && { name: 'Do it by hand', go: () => openTrick(tip.id, tip.args) },
     h.steps.length > 0 && { name: open ? 'Hide working' : 'Show working', go: () => setOpen(!open) },
     h.digits && { name: all ? 'Shorten' : 'Show all digits', go: () => setAll(!all) },
     h.alt && { name: h.flipped ? 'Decimal' : 'Exact', go: () => flipEntry(h.id) },
@@ -112,7 +117,7 @@ function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; f
       </Pressable>
       {h.note ? <Label size={h.lines.length ? 14 : 20} style={{ color: t.lcdInk, textAlign: 'right' }}>{h.note}</Label> : null}
       {last && extras.length > 0 && (
-        <View style={{ flexDirection: 'row', gap: 18, justifyContent: 'flex-end' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6, justifyContent: 'flex-end' }}>
           {extras.map((x) => <Pressable key={x.name} accessibilityRole="button" hitSlop={8} onPress={x.go}><Text style={{ color: t.lcdInk, fontFamily: t.font.medium, fontSize: 14 * t.font.scale, textDecorationLine: 'underline' }}>{x.name}</Text></Pressable>)}
         </View>
       )}
