@@ -12,7 +12,8 @@ import { F0, Frac, evalExact, fnum, fracNode, fromDecimal } from '../engine/exac
 import { compile } from '../engine/real';
 import { Row, chars, toCells, toText } from '../math/cells';
 import { numberRow, rootRow } from '../math/present';
-import { useTheme } from '../theme/theme';
+import { useInk, useTheme } from '../look/theme';
+import { mix } from '../look/color';
 
 type Name = 'A' | 'B';
 type Out = { title: string; grid?: Row[][]; lines?: Row[] };
@@ -80,8 +81,8 @@ const cells = (n: Name, [r, c]: [number, number]) => Array.from({ length: r }, (
 const Wrap = ({ items }: { items: { title: string; go: () => void }[] }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items.map((x) => <Button key={x.title} quiet title={x.title} onPress={x.go} />)}</View>;
 
 function Bracketed({ children }: { children: React.ReactNode }) {
-  const t = useTheme();
-  const side = { width: 7, borderTopWidth: 2, borderBottomWidth: 2, borderColor: t.ink };
+  const { ink } = useInk();
+  const side = { width: 7, borderTopWidth: 2, borderBottomWidth: 2, borderColor: ink };
   return <View style={{ flexDirection: 'row', gap: 6 }}><View style={[side, { borderLeftWidth: 2 }]} /><View style={{ flex: 1, gap: 6, paddingVertical: 4 }}>{children}</View><View style={[side, { borderRightWidth: 2 }]} /></View>;
 }
 
@@ -92,18 +93,18 @@ function Grid({ name, size, next }: { name: Name; size: [number, number]; next?:
     <Panel>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Label bold size={18}>{name}</Label>
-        <View style={{ flexDirection: 'row', gap: 14 }}><Stepper name="Rows" n={size[0]} set={(d) => set(0, d)} /><Stepper name="Columns" n={size[1]} set={(d) => set(1, d)} /></View>
+        <View style={{ flexDirection: 'row', gap: 12 }}><Stepper name="Rows" n={size[0]} set={(d) => set(0, d)} /><Stepper name="Columns" n={size[1]} set={(d) => set(1, d)} /></View>
       </View>
       <Bracketed>{grid.map((r, i) => <View key={i} style={{ flexDirection: 'row', gap: 6 }}>{r.map((id) => <CellInput key={id} id={id} next={flat[flat.indexOf(id) + 1] ?? next} />)}</View>)}</Bracketed>
     </Panel>
   );
 }
 function Stepper({ name, n, set }: { name: string; n: number; set: (d: number) => void }) {
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Label dim size={14}>{`${name} ${n}`}</Label><Button quiet title="−" label={`Fewer ${name}`} onPress={() => set(-1)} style={{ minHeight: 34, paddingHorizontal: 11 }} /><Button quiet title="+" label={`More ${name}`} onPress={() => set(1)} style={{ minHeight: 34, paddingHorizontal: 10 }} /></View>;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Label dim size={14}>{`${name} ${n}`}</Label><Button quiet title="−" label={`Fewer ${name}`} onPress={() => set(-1)} compact /><Button quiet title="+" label={`More ${name}`} onPress={() => set(1)} compact /></View>;
 }
 function CellInput({ id, next }: { id: string; next?: string }) {
   const t = useTheme();
   const on = useFocused(id);
   useEnter(id, () => (next ? focusField(next, 'number') : blur()));
-  return <View style={{ flex: 1, borderRadius: 8, backgroundColor: on ? t.lcd : t.body, paddingHorizontal: 4 }}><MathField id={id} kind="number" label={`Entry ${id.slice(1)}`} size={19} align="center" hint="0" style={{ minHeight: 42 }} /></View>;
+  return <View style={{ flex: 1, borderRadius: 8, backgroundColor: mix(t.panel, on ? t.accent : t.ink, on ? 0.22 : 0.07), paddingHorizontal: 4 }}><MathField id={id} kind="number" label={`Entry ${id.slice(1)}`} size={19} align="center" hint="0" style={{ minHeight: 42 }} /></View>;
 }

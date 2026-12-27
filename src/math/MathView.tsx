@@ -8,7 +8,7 @@ import Svg, { Path as SvgPath } from 'react-native-svg';
 import { Cell, Row, isTpl } from './cells';
 import type { Path } from './editor';
 import { FUNCTIONS } from '../engine/parse';
-import { Theme, useTheme } from '../theme/theme';
+import { Theme, useInk, useTheme } from '../look/theme';
 
 type Box = { up: number; down: number; el: ReactNode };
 type Caret = { path: Path; pos: number };
@@ -19,8 +19,8 @@ const SHOW: Record<string, string> = { 'Ⓒ': 'C', 'Ⓟ': 'P', 'ᴇ': 'E', '-': 
 
 type Props = { row: Row; size?: number; color?: string; caret?: Caret | null; onTap?: (path: Path, pos: number) => void };
 export const MathView = memo(function MathView({ row, size = 22, color, caret = null, onTap }: Props) {
-  const t = useTheme();
-  const ctx: Ctx = { t, color: color ?? t.ink, caret, onTap };
+  const t = useTheme(), { ink } = useInk();
+  const ctx: Ctx = { t, color: color ?? ink, caret, onTap };
   return <>{layoutRow(row, size, [], ctx).el}</>;
 });
 
@@ -88,13 +88,19 @@ function token(c: string, row: Row, i: number, S: number, path: Path, x: Ctx): B
   const gap = word && c !== 'mod' ? S * 0.1 : c === 'mod' ? S * 0.25 : 'ⒸⓅ'.includes(c) ? S * 0.12 : BINARY.includes(c) && !unary ? S * 0.17 : 0;
   const text = SHOW[c] ?? c;
   const small = 'ⒸⓅᴇ'.includes(c);
-  const fontSize = variable ? S * 1.08 : small ? S * 0.76 : word ? S * 0.92 : S;
+  // In an answer like 1,024 the comma groups digits; in something being typed it separates values.
+  const next = row[i + 1], thousands = c === ',' && !x.onTap && /\d/.test(before) && !!next && !isTpl(next) && /\d/.test(next.c);
+  // A letter the theme's font can't draw borrows the maths font.
+  const borrowed = !variable && [...text].some((q) => f.lacks.includes(q) && q !== '−');
+  const math = variable && !(f.lacks.includes(c));
+  const serif = borrowed || (variable && !math);
+  const fontSize = (variable ? S * 1.08 : small ? S * 0.76 : word ? S * 0.92 : S) * (serif ? 1 : variable ? f.mathScale / 1.08 : f.scale);
   const width = text.length * S * 0.58 + gap * 2;
   return {
     up: half, down: half,
     el: (
-      <View {...tapper(x, path, i, width)} style={{ height: half * 2, justifyContent: 'center', paddingLeft: word && !prev ? 0 : gap, paddingRight: c === ',' ? S * 0.22 : word && c !== 'mod' && c !== 'Ans' ? S * 0.04 : gap }}>
-        <Text allowFontScaling={false} selectable={false} style={{ color: x.color, fontFamily: variable ? f.math : f.regular, fontSize, top: drop(variable, fontSize, S), includeFontPadding: false }}>{text}</Text>
+      <View {...tapper(x, path, i, width)} style={{ height: half * 2, justifyContent: 'center', paddingLeft: word && !prev ? 0 : gap, paddingRight: c === ',' ? (thousands ? 0 : S * 0.22) : word && c !== 'mod' && c !== 'Ans' ? S * 0.04 : gap }}>
+        <Text allowFontScaling={false} selectable={false} style={{ color: x.color, fontFamily: serif ? (variable ? 'STIXTwoText_400Regular_Italic' : undefined) : variable ? f.math : f.regular, fontSize, top: AXIS * S - (serif ? (variable ? 0.262 : AXIS) : variable ? f.mathBase : f.base) * fontSize, includeFontPadding: false }}>{f.lacks.includes('−') ? text.replace('−', '–') : text}</Text>
       </View>
     ),
   };
@@ -227,14 +233,12 @@ function template(c: Extract<Cell, { f: string }>, i: number, S: number, path: P
   }
 }
 
-/** How far each font's baseline sits below the middle of its line, per unit of size (from the font files). */
-const BASE = { digits: 0.3425, math: 0.262 };
-/** Nudge that puts smaller or italic letters on the same baseline as the digits beside them. */
-const drop = (math: boolean, size: number, S: number) => BASE.digits * S - (math ? BASE.math : BASE.digits) * size;
+/** Where every font's baseline should sit below the middle of the line, so mixed fonts line up. */
+export const AXIS = 0.3425;
 
 const Plain = ({ s, S, h, x }: { s: string; S: number; h: number; x: Ctx }) => (
   <View style={{ height: h, justifyContent: 'center' }}>
-    <Text allowFontScaling={false} selectable={false} style={{ color: x.color, fontFamily: s === 'd' ? x.t.font.mathRoman : x.t.font.regular, fontSize: S, top: drop(s === 'd', S, S), includeFontPadding: false }}>{s}</Text>
+    <Text allowFontScaling={false} selectable={false} style={{ color: x.color, fontFamily: s === 'd' ? x.t.font.mathRoman : x.t.font.regular, fontSize: S * (s === 'd' ? x.t.font.mathScale / 1.08 : x.t.font.scale), top: S * (AXIS - (s === 'd' ? x.t.font.mathBase * (x.t.font.mathScale / 1.08) : x.t.font.base * x.t.font.scale)), includeFontPadding: false }}>{s}</Text>
   </View>
 );
 

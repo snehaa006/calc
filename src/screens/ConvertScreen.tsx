@@ -10,7 +10,7 @@ import { useNumbers } from '../state/numbers';
 import { BASES, CATEGORIES, Category, compound, convert, emi, parseBase, showBase, sip } from '../engine/units';
 import { formatNumber } from '../engine/format';
 import { chars } from '../math/cells';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
 
 const EXTRA = [{ id: 'bases', name: 'Number bases' }, { id: 'tip', name: 'Bill split' }, { id: 'discount', name: 'Discount' }, { id: 'loan', name: 'Loan EMI' }, { id: 'growth', name: 'Savings' }];
 

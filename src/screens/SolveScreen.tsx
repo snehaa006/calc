@@ -16,7 +16,8 @@ import { Row, chars, toCells, toText } from '../math/cells';
 import { intervalRow, numberRow, rootRow, rootsShown } from '../math/present';
 import { typed } from '../math/editor';
 import { MathView } from '../math/MathView';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
+import { mix } from '../look/color';
 
 type Answer = { lines: Row[]; alt?: Row[]; note?: string; steps?: { text?: string; row?: Row }[] };
 const say = (e: unknown) => (e instanceof CalcError ? e.message : "I couldn't work that out");
@@ -92,7 +93,7 @@ function Try({ id, items }: { id: string; items: string[] }) {
 }
 function TryChip({ s, go }: { s: string; go: () => void }) {
   const t = useTheme();
-  return <Pressable onPress={go} accessibilityRole="button" accessibilityLabel={`Try ${s}`} style={{ backgroundColor: t.panel, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 }}><MathView row={typed(s)} size={18} /></Pressable>;
+  return <Pressable onPress={go} accessibilityRole="button" accessibilityLabel={`Try ${s}`} style={{ backgroundColor: t.panel, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 }}><MathView row={typed(s)} size={18} color={t.ink} /></Pressable>;
 }
 
 function System() {
@@ -189,7 +190,7 @@ function Calculus() {
       <View style={{ marginHorizontal: -10 }}><Choices label="Calculus tool" options={OPS} value={op} onChange={(calculus) => toolStore.set({ calculus })} /></View>
       <Panel>
         <MathField id="cal" kind="algebra" label="Function of x" size={26} hint="x² sin(x)" />
-        {boxes.length > 0 && <View style={{ flexDirection: 'row', gap: 14 }}>{boxes.map(([id, name]) => <View key={id} style={{ flex: 1 }}><Label dim size={14}>{name}</Label><View style={{ backgroundColor: t.body, borderRadius: 9, paddingHorizontal: 8, marginTop: 4 }}><MathField id={id} kind="algebra" label={name} size={21} hint={hints[id]} /></View></View>)}</View>}
+        {boxes.length > 0 && <View style={{ flexDirection: 'row', gap: 14 }}>{boxes.map(([id, name]) => <View key={id} style={{ flex: 1 }}><Label dim size={14}>{name}</Label><View style={{ backgroundColor: mix(t.panel, t.ink, 0.07), borderRadius: 9, paddingHorizontal: 8, marginTop: 4 }}><MathField id={id} kind="algebra" label={name} size={21} hint={hints[id]} /></View></View>)}</View>}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           {op === 'limit' ? <View style={{ flex: 1, marginLeft: -14 }}><Choices label="Side" value={side} onChange={(s) => toolStore.set({ side: s })} options={[{ id: 'both', name: 'Both sides' }, { id: 'left', name: 'Left' }, { id: 'right', name: 'Right' }]} /></View> : <View />}
           <Button title="Work it out" onPress={go} />

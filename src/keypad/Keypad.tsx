@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { blur, fields, press } from '../state/fields';
 import { useStore } from '../state/store';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
 import { Key } from './Key';
 import { K, KeyDef, algebraRows, catalog, graphRows, hexRows, letterRows, numberRows, numbers, sciRows } from './keys';
 import { flipLast, memory } from '../state/calc';
@@ -17,7 +17,8 @@ export function Keypad() {
   const [shifted, setShifted] = useState(false);
   const [page, setPage] = useState<'keys' | 'abc' | 'more'>('keys');
   useEffect(() => { setPage('keys'); setShifted(false); }, [kind]);
-  const { height } = useWindowDimensions();
+  const { height, width: full } = useWindowDimensions();
+  const width = Math.min(520, full) - 16;
   const inset = useSafeAreaInsets();
   const room = height - inset.top - inset.bottom;
   const calc = kind === 'calc';
@@ -40,27 +41,27 @@ export function Keypad() {
   const control: KeyDef[] = plain ? [K.shift, K.left, K.right, K.hide] : [K.shift, page === 'abc' ? K.back : K.abc, page === 'more' ? K.back : K.more, K.left, K.right, calc ? K.flip : K.hide];
   const upper = plain || page === 'keys' ? rows : page === 'abc' ? letterRows.slice(0, 3) : null;
   const upperHeight = (calc ? 3 : 2) * small + (calc ? 2 : 1) * GAP;
-  const line = (defs: KeyDef[], h: number, id: string) => (
+  const line = (defs: KeyDef[], h: number, id: string, gy: number) => (
     <View key={id} style={styles.row}>
-      {defs.map((d, i) => <Key key={`${id}${i}`} def={d} h={h} shifted={shifted} look={d.act.do === 'shift' && shifted ? 'on' : undefined} onPress={onPress} />)}
+      {defs.map((d, i) => <Key key={`${id}${i}`} def={d} h={h} shifted={shifted} look={d.act.do === 'shift' && shifted ? 'on' : undefined} gx={(i + 0.5) / defs.length} gy={gy} width={width} onPress={onPress} />)}
     </View>
   );
   return (
-    <View testID="keypad" style={[styles.pad, { backgroundColor: t.body, paddingBottom: Math.max(inset.bottom, 10) }]}>
-      {line(control, small, 'c')}
+    <View testID="keypad" style={[styles.pad, { paddingBottom: Math.max(inset.bottom, 10) }]}>
+      {line(control, small, 'c', 0)}
       {upper
-        ? upper.map((r, i) => line(r, page === 'abc' && !calc && !plain ? (upperHeight - 2 * GAP) / 3 + 5 : small, `${page}${i}`))
+        ? upper.map((r, i) => line(r, page === 'abc' && !calc && !plain ? (upperHeight - 2 * GAP) / 3 + 5 : small, `${page}${i}`, i + 1))
         : (
           <ScrollView style={{ height: calc ? upperHeight : upperHeight + 40 }} contentContainerStyle={{ gap: GAP }} showsVerticalScrollIndicator>
             {catalog.map((g) => (
               <View key={g.title} style={{ gap: 4 }}>
-                <Text style={{ color: t.dim, fontFamily: t.font.regular, fontSize: 13 }}>{g.title}</Text>
-                {chunk(g.keys, 5).map((r, i) => <View key={i} style={styles.row}>{r.map((d, j) => <Key key={j} def={d} h={small} shifted={false} size={14} onPress={onPress} />)}{Array.from({ length: 5 - r.length }, (_, j) => <View key={`s${j}`} style={{ flex: 1 }} />)}</View>)}
+                <Text style={{ color: t.bodyDim, fontFamily: t.font.regular, fontSize: 13 * t.font.scale }}>{g.title}</Text>
+                {chunk(g.keys, 5).map((r, i) => <View key={i} style={styles.row}>{r.map((d, j) => <Key key={j} def={d} h={small} shifted={false} size={14} gx={(j + 0.5) / 5} gy={2} width={width} onPress={onPress} />)}{Array.from({ length: 5 - r.length }, (_, j) => <View key={`s${j}`} style={{ flex: 1 }} />)}</View>)}
               </View>
             ))}
           </ScrollView>
         )}
-      {numbers(calc).map((r, i) => line(r, big, `n${i}`))}
+      {numbers(calc).map((r, i) => line(r, big, `n${i}`, i + 4))}
     </View>
   );
 }

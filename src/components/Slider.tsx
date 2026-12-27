@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
 
 type Props = { value: number; min: number; max: number; color: string; label: string; onChange: (v: number) => void };
 

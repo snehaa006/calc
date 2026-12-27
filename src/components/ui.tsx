@@ -1,16 +1,22 @@
 import React, { ReactNode, Ref, useEffect, useImperativeHandle, useRef } from 'react';
-import { Pressable, ScrollView, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
-import { useTheme } from '../theme/theme';
+import { Animated, Pressable, ScrollView, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { readable } from '../look/color';
+import { InkContext, Theme, useInk, useTheme } from '../look/theme';
 import { MathView } from '../math/MathView';
 import { Row, fit } from '../math/cells';
 import { fields, fieldNodes } from '../state/fields';
 import { useStore } from '../state/store';
-import { tick } from '../keypad/Key';
+import { tick } from '../fx/tick';
+import { MOVES, moveNames, useChannels } from '../fx/moves';
+import { chaosNow } from '../state/look';
 
 export function Label({ children, style, dim, bold, size = 15 }: { children: ReactNode; style?: StyleProp<TextStyle>; dim?: boolean; bold?: boolean; size?: number }) {
-  const t = useTheme();
-  return <Text style={[{ color: dim ? t.dim : t.ink, fontFamily: bold ? t.font.bold : t.font.regular, fontSize: size, lineHeight: size * 1.4 }, style]}>{children}</Text>;
+  const t = useTheme(), c = useInk();
+  return <Text style={[{ color: dim ? c.dim : c.ink, fontFamily: bold ? t.font.bold : t.font.regular, fontSize: size * t.font.scale, lineHeight: size * 1.4 * Math.max(1, t.font.scale) }, style]}>{children}</Text>;
 }
+
+const corner = (t: Theme) => (t.frame === 'pixel' ? 0 : t.frame === 'comic' || t.frame === 'board' ? 4 : 14);
+const edge = (t: Theme) => (t.frame === 'comic' || t.frame === 'sketch' || t.frame === 'pixel' ? 2.5 : 0);
 
 export type Option<T extends string> = { id: T; name: string };
 /** A row of choices; it scrolls sideways when it runs out of room. */
@@ -22,8 +28,8 @@ export function Choices<T extends string>({ options, value, onChange, label }: {
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={4} onPress={() => { tick(); onChange(o.id); }}
-            style={{ height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 19, backgroundColor: on ? t.ink : t.keys.fn.face }}>
-            <Text style={{ color: on ? t.body : t.ink, fontFamily: t.font.medium, fontSize: 14 }}>{o.name}</Text>
+            style={{ height: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 19, borderWidth: t.shape === 'chalk' ? 1.5 : 0, borderColor: on ? t.keys.on.face : t.keys.fn.ink, backgroundColor: on ? t.keys.on.face : t.keys.fn.face }}>
+            <Text style={{ color: on ? t.keys.on.ink : t.keys.fn.ink, fontFamily: t.font.medium, fontSize: 14 * t.font.scale }}>{o.name}</Text>
           </Pressable>
         );
       })}
@@ -31,25 +37,31 @@ export function Choices<T extends string>({ options, value, onChange, label }: {
   );
 }
 
-export function Button({ title, onPress, quiet, style, label }: { title: string; onPress: () => void; quiet?: boolean; style?: StyleProp<ViewStyle>; label?: string }) {
+export function Button({ title, onPress, quiet, compact, style, label }: { title: string; onPress: () => void; quiet?: boolean; compact?: boolean; style?: StyleProp<ViewStyle>; label?: string }) {
   const t = useTheme();
-  const c = quiet ? t.keys.fn : t.keys.go;
+  const c = quiet ? t.keys.fn : t.keys.go, line = t.shape === 'chalk';
+  const ch = useChannels();
+  const play = () => { ch.reset(); const names = chaosNow() === 'calm' ? moveNames.calm : moveNames.big; MOVES[names[Math.floor(Math.random() * names.length)]](ch, Math.random).start(); };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { tick(); onPress(); }} style={({ pressed }) => [{ minHeight: 40, paddingHorizontal: 14, borderRadius: 11, justifyContent: 'center', alignItems: 'center', backgroundColor: c.face, borderBottomWidth: 3, borderColor: c.edge, opacity: pressed ? 0.8 : 1 }, style]}>
-      <Text style={{ color: c.ink, fontFamily: t.font.medium, fontSize: 15 }}>{title}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label ?? title} hitSlop={4} onPress={() => { tick(); play(); onPress(); }} style={style}>
+      {({ pressed }) => (
+        <Animated.View pointerEvents="none" style={[ch.style, { minHeight: compact ? 34 : 40, paddingHorizontal: compact ? 10 : 14, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 3 : t.shape === 'pill' || t.shape === 'bubble' ? 20 : 11, justifyContent: 'center', alignItems: 'center', backgroundColor: pressed ? c.edge : c.face, borderWidth: line ? 1.5 : 0, borderBottomWidth: line ? 1.5 : 3, borderColor: line ? c.ink : c.edge }]}>
+          <Text style={{ color: c.ink, fontFamily: t.font.medium, fontSize: 15 * t.font.scale }}>{title}</Text>
+        </Animated.View>
+      )}
     </Pressable>
   );
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return <View style={[{ backgroundColor: t.panel, borderRadius: 14, padding: 14, gap: 10 }, style]}>{children}</View>;
+  return <InkContext.Provider value={{ ink: t.ink, dim: t.dim }}><View style={[{ backgroundColor: t.panel, borderRadius: corner(t), borderWidth: edge(t), borderColor: t.outline, padding: 14, gap: 10 }, style]}>{children}</View></InkContext.Provider>;
 }
 
 /** Where answers appear on the tool screens: the same tinted glass as the main display. */
 export function Readout({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return <View style={[{ backgroundColor: t.lcd, borderRadius: 14, padding: 14, gap: 8 }, style]}>{children}</View>;
+  return <InkContext.Provider value={{ ink: t.lcdInk, dim: t.lcdDim }}><View style={[{ backgroundColor: t.lcd, borderRadius: corner(t), borderWidth: edge(t), borderColor: t.outline, padding: 14, gap: 8 }, style]}>{children}</View></InkContext.Provider>;
 }
 
 export function MathLine({ row, size = 24, color }: { row: Row; size?: number; color?: string }) {
@@ -58,7 +70,8 @@ export function MathLine({ row, size = 24, color }: { row: Row; size?: number; c
 
 export function ErrorText({ children }: { children: ReactNode }) {
   const t = useTheme();
-  return <Text accessibilityLiveRegion="polite" style={{ color: t.accent, fontFamily: t.font.medium, fontSize: 15, lineHeight: 21 }}>{children}</Text>;
+  const c = t.keys.wipe, face = t.shape === 'chalk' ? c.ink : c.face;
+  return <Text accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', color: readable(face), backgroundColor: face, fontFamily: t.font.medium, fontSize: 14 * t.font.scale, lineHeight: 20 * Math.max(1, t.font.scale), paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, overflow: 'hidden' }}>{children}</Text>;
 }
 
 export function Steps({ lines, title = 'Working' }: { lines: { text?: string; row?: Row }[]; title?: string }) {

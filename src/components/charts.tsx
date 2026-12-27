@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as T } from 'react-native-svg';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
 import { formatNumber } from '../engine/format';
 import type { Summary } from '../engine/stats';
 import { Label } from './ui';

@@ -1,21 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { useFonts } from 'expo-font';
-import { Rubik_400Regular } from '@expo-google-fonts/rubik/400Regular';
-import { Rubik_500Medium } from '@expo-google-fonts/rubik/500Medium';
-import { Rubik_600SemiBold } from '@expo-google-fonts/rubik/600SemiBold';
-import { STIXTwoText_400Regular } from '@expo-google-fonts/stix-two-text/400Regular';
-import { STIXTwoText_400Regular_Italic } from '@expo-google-fonts/stix-two-text/400Regular_Italic';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemeContext, light, useTheme } from './src/theme/theme';
+import { InkContext, ThemeContext, useTheme } from './src/look/theme';
+import { Backdrop } from './src/look/Backdrop';
+import { Icon } from './src/look/sprites';
+import { loadFace } from './src/look/useFace';
+import { Overlay } from './src/fx/Overlay';
+import { useCurtain } from './src/fx/Curtain';
+import { growMe, lookStore, randomLook, setStill, themeOf, watchInvites } from './src/state/look';
+import { LookSheet } from './src/screens/LookSheet';
+import { Welcome } from './src/screens/Welcome';
 import { restoreAll, useStore } from './src/state/store';
 import { Tab, appStore } from './src/state/app';
 import { blur, fields, focusField, press } from './src/state/fields';
 import { graphStore } from './src/state/graph';
 import { Keypad } from './src/keypad/Keypad';
-import { tick } from './src/keypad/Key';
+import { performers } from './src/keypad/Key';
+import { tick } from './src/fx/tick';
 import { CalcScreen } from './src/screens/CalcScreen';
 import { GraphScreen } from './src/screens/GraphScreen';
 import { SolveScreen } from './src/screens/SolveScreen';
@@ -31,13 +34,45 @@ const TABS: { id: Tab; name: string; screen: React.ComponentType }[] = [
 ];
 
 export default function App() {
-  const [fonts, fontError] = useFonts({ Rubik_400Regular, Rubik_500Medium, Rubik_600SemiBold, STIXTwoText_400Regular, STIXTwoText_400Regular_Italic });
-  const [restored, setRestored] = useState(false);
-  const ready = (fonts || !!fontError) && restored;
-  useEffect(() => { restoreAll().finally(() => { open(appStore.get().tab); setRestored(true); }); }, []);
-  useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const calmer = AccessibilityInfo.isReduceMotionEnabled().then(setStill).catch(() => {});
+      await restoreAll();
+      freshen();
+      const { look, surprise, me } = lookStore.get();
+      await Promise.all([loadFace(themeOf(look, surprise, me)), calmer]);
+      open(appStore.get().tab);
+      setReady(true);
+      SplashScreen.hideAsync().catch(() => {});
+    })();
+  }, []);
   if (!ready) return null;
-  return <SafeAreaProvider><ThemeContext.Provider value={light}><StatusBar style="dark" /><Shell /></ThemeContext.Provider></SafeAreaProvider>;
+  return <SafeAreaProvider><Dressed /></SafeAreaProvider>;
+}
+
+/** "New look every time I open it": your own look grows a new version, any other becomes a surprise. */
+function freshen() {
+  const s = lookStore.get();
+  if (!s.everyOpen) return;
+  if (s.look === 'mine' && s.me) lookStore.set({ me: growMe(s.me.name, s.me.vibe, s.me.turn + 1, s.chain) });
+  else lookStore.set({ look: 'surprise', surprise: randomLook() });
+}
+
+function Dressed() {
+  const { look, surprise, me, chaos } = useStore(lookStore, (s) => s);
+  const { width, height } = useWindowDimensions();
+  const { theme, curtain } = useCurtain(themeOf(look, surprise, me), chaos === 'calm', width, height);
+  return (
+    <ThemeContext.Provider value={theme}>
+      <StatusBar style={theme.dark ? 'light' : 'dark'} />
+      <View style={{ flex: 1, backgroundColor: theme.body }}>
+        <Shell />
+        <Overlay w={width} h={height} name={look === 'mine' ? me?.name : undefined} />
+        {curtain}
+      </View>
+    </ThemeContext.Provider>
+  );
 }
 
 /** Each tab opens ready to type where that makes sense. */
@@ -51,26 +86,37 @@ function open(tab: Tab) {
 function Shell() {
   const t = useTheme();
   const inset = useSafeAreaInsets();
-  const narrow = useWindowDimensions().width < 350;
+  const { width, height } = useWindowDimensions();
+  const { met, invite, sheet } = useStore(lookStore, (s) => s);
+  useEffect(() => watchInvites(blur), []);
+  const greeting = !met || !!invite;
+  useEffect(() => { if (greeting || sheet) blur(); }, [greeting, sheet]);
+  const size = (width < 350 ? 12 : width < 380 ? 13.5 : 15) * t.font.scale * (t.font.scale > 1.3 ? 0.88 : 1);
   const tab = useStore(appStore, (s) => s.tab);
   const focus = useStore(fields, (s) => s.focus);
   useHardwareKeys();
   const Screen = TABS.find((x) => x.id === tab)!.screen;
   return (
+    <InkContext.Provider value={{ ink: t.bodyInk, dim: t.bodyDim }}>
     <View style={[styles.outer, { backgroundColor: t.body }]}>
+      <Backdrop t={t} w={width} h={height} />
       <View style={[styles.app, { paddingTop: inset.top, paddingBottom: focus ? 0 : inset.bottom }]}>
         <View accessibilityRole="tablist" style={styles.tabs}>
           {TABS.map((x) => (
             <Pressable key={x.id} testID={`tab-${x.id}`} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }} onPress={() => { tick(); open(x.id); }} style={styles.tab}>
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontFamily: tab === x.id ? t.font.bold : t.font.regular, fontSize: narrow ? 13.5 : 15, color: tab === x.id ? t.ink : t.dim }}>{x.name}</Text>
-              <View style={{ height: 3, width: 22, borderRadius: 2, marginTop: 4, backgroundColor: tab === x.id ? t.accent : 'transparent' }} />
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ paddingHorizontal: 2, fontFamily: tab === x.id ? t.font.bold : t.font.regular, fontSize: size, color: tab === x.id ? t.bodyInk : t.bodyDim }}>{x.name}</Text>
+              <View style={{ height: 3, width: 22, borderRadius: 2, marginTop: 4, backgroundColor: tab === x.id ? t.bodyInk : 'transparent' }} />
             </Pressable>
           ))}
+          <Pressable testID="looks" accessibilityRole="button" accessibilityLabel="Change the look" hitSlop={8} onPress={() => { tick(); lookStore.set({ sheet: true }); }} style={{ width: 34, height: 34, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 5 : 17, backgroundColor: t.keys.go.face, borderWidth: 2, borderColor: t.outline, alignItems: 'center', justifyContent: 'center' }}><Icon name="look" size={19} color={t.keys.go.ink} /></Pressable>
         </View>
         <Screen />
         {focus && <Keypad />}
       </View>
+      {sheet && <LookSheet onClose={() => { lookStore.set({ sheet: false }); open(appStore.get().tab); }} />}
+      {greeting && <Welcome onDone={() => open(appStore.get().tab)} />}
     </View>
+    </InkContext.Provider>
   );
 }
 
@@ -82,12 +128,13 @@ function useHardwareKeys() {
     let tabbing = false;
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Tab') { tabbing = true; return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || !fields.get().focus) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !fields.get().focus || (e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (tabbing && (e.key === 'Enter' || e.key === ' ')) return;
       const act = { Enter: 'enter', Backspace: 'del', Delete: 'clear', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'clear' }[e.key];
       if (act) press({ do: act as 'enter' });
       else if (/^[\w+\-*/^().,=<>!%|' {}]$/.test(e.key)) press({ do: 'char', c: e.key });
       else return;
+      performers.get(PLAYS[e.key] ?? e.key)?.();
       tabbing = false;
       (document.activeElement as HTMLElement | null)?.blur();
       e.preventDefault();
@@ -100,9 +147,11 @@ function useHardwareKeys() {
   }, []);
 }
 
+const PLAYS: Record<string, string> = { '+': 'Plus', '-': 'Minus', '*': 'Times', '/': 'Divided by', '.': 'Decimal point', '=': 'Equals sign', '(': 'Open bracket', ')': 'Close bracket', '^': 'To the power of', '%': 'Percent', '!': 'Factorial', ',': 'Comma', Enter: 'Calculate', Backspace: 'Delete', Delete: 'Clear', Escape: 'Clear', ArrowLeft: 'Move left', ArrowRight: 'Move right' };
+
 const styles = StyleSheet.create({
   outer: { flex: 1, alignItems: 'center' },
   app: { flex: 1, width: '100%', maxWidth: 520 },
-  tabs: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
-  tab: { alignItems: 'center', paddingTop: 10, paddingBottom: 6, paddingHorizontal: 5, minHeight: 44 },
+  tabs: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 4, paddingRight: 10 },
+  tab: { alignItems: 'center', paddingTop: 10, paddingBottom: 6, paddingHorizontal: 2, minHeight: 44 },
 });

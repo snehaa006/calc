@@ -14,7 +14,8 @@ import { CalcError } from '../engine/parse';
 import { Button } from '../components/ui';
 import { Row, chars } from '../math/cells';
 import { numberRow } from '../math/present';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
+import { mix } from '../look/color';
 
 export function StatsScreen() {
   const mode = useStore(toolStore, (s) => s.stats);
@@ -103,7 +104,7 @@ function Chance() {
 export function NumberBox({ id, name, hint, next }: { id: string; name: string; hint: string; next?: string }) {
   useEnter(id, () => (next ? focusField(next, 'number') : blur()));
   const t = useTheme();
-  return <View style={{ flex: 1, minWidth: 110 }}><Label dim size={14}>{name}</Label><View style={{ backgroundColor: t.body, borderRadius: 9, paddingHorizontal: 8, marginTop: 4 }}><MathField id={id} kind="number" label={name} size={20} hint={hint} /></View></View>;
+  return <View style={{ flex: 1, minWidth: 110 }}><Label dim size={14}>{name}</Label><View style={{ backgroundColor: mix(t.panel, t.ink, 0.07), borderRadius: 9, paddingHorizontal: 8, marginTop: 4 }}><MathField id={id} kind="number" label={name} size={20} hint={hint} /></View></View>;
 }
 const Boxes = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{children}</View>;
 const p = (x: number) => (Number.isNaN(x) ? '…' : `${formatNumber(Number(x.toFixed(9)), 7)}  (${formatNumber(Number((x * 100).toFixed(4)), 6)}%)`);

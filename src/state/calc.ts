@@ -9,15 +9,22 @@ import { Shown, present, numberRow } from '../math/present';
 import { emptyDoc } from '../math/editor';
 import { fnum, frac } from '../engine/exact';
 import type { FnDef } from '../engine/parse';
+import { bus } from '../fx/bus';
+import { buzz, cheer } from '../fx/tick';
+import { pickShow } from '../fx/shows';
+import { chaosNow } from './look';
 
 export type StepLine = { text?: string; row?: Row };
 export type Entry = Shown & { id: number; row: Row; steps: StepLine[]; flipped?: boolean };
+/** The performance between pressing = and seeing the answer. */
+export type ShowTime = { id: number; kind: string; seed: number };
 type State = {
+  show: ShowTime | null;
   angle: Angle; history: Entry[]; error: string | null; next: number;
   /** Numbers by letter, with exact fractions kept as "n/d" text so they survive saving. */
   vars: Record<string, number>; exact: Record<string, string>; fns: Record<string, FnDef>;
 };
-export const calcStore = createStore<State>({ angle: 'deg', history: [], error: null, next: 1, vars: {}, exact: {}, fns: {} }, { key: 'calc', pick: ({ error: _, history, ...s }) => ({ ...s, history: history.slice(-40) }) });
+export const calcStore = createStore<State>({ show: null, angle: 'deg', history: [], error: null, next: 1, vars: {}, exact: {}, fns: {} }, { key: 'calc', pick: ({ error: _, show: _s, history, ...s }) => ({ ...s, history: history.slice(-40) }) });
 setHasAnswer(() => 'Ans' in calcStore.get().vars);
 
 export function memoryNow(): Memory {
@@ -37,6 +44,8 @@ export function enter() {
     if (out.note && !shown.note) shown.note = out.note;
     const steps: StepLine[] = out.steps().map((l) => ({ text: l.text, row: l.math && toCells(l.math as Node) }));
     const patch: Partial<State> = { history: [...history.slice(-60), { ...shown, id: next, row, steps }], next: next + 1, error: null };
+    const chaos = chaosNow();
+    if (chaos !== 'calm') { patch.show = { id: next, kind: pickShow(shown, out.value, steps.length), seed: Math.floor(Math.random() * 1e9) }; bus.emit('think', null); }
     const v = out.value;
     if (v.k === 'define') patch.fns = { ...calcStore.get().fns, [v.name]: { params: v.params, body: v.body } };
     if (v.k === 'real' && isFinite(v.v)) {
@@ -47,7 +56,9 @@ export function enter() {
     }
     calcStore.set(patch);
     setDoc('calc', emptyDoc);
+    if (chaos === 'calm') { cheer(); bus.emit('answer', { x: 0, y: 0 }); }
   } catch (e) {
+    buzz(); bus.emit('oops', null);
     calcStore.set({ error: e instanceof CalcError ? e.message : "I couldn't work that out" });
   }
 }

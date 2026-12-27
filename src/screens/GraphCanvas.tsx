@@ -3,7 +3,7 @@ import { GestureResponderEvent, Platform, View as Box } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { Item, Mark, Size, View, draw, fromX, fromY, gridStep, marks, toX, toY } from '../engine/graph';
 import { formatNumber } from '../engine/format';
-import { useTheme } from '../theme/theme';
+import { useTheme } from '../look/theme';
 
 type Curve = { id: string; color: string; hidden?: boolean };
 type Props = { items: Item[]; curves: Curve[]; active: number; view: View; busy: boolean; onView: (v: View) => void; onTap: () => void };

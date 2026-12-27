@@ -1,8 +1,9 @@
 import { Row, Tpl, chars } from '../math/cells';
 import { Act } from '../state/fields';
+import type { IconName } from '../look/sprites';
 
 export type Look = 'num' | 'fn' | 'op' | 'wipe' | 'go' | 'on';
-export type Face = string | Row;
+export type Face = string | Row | { icon: IconName };
 export type Do = Act | { do: 'shift' } | { do: 'flip' } | { do: 'hide' } | { do: 'mplus' } | { do: 'mminus' } | { do: 'mclear' } | { do: 'page'; to: 'keys' | 'abc' | 'more' };
 export type KeyDef = { face: Face; say: string; act: Do; look?: Look; alt?: { face: Face; say: string; act: Do } };
 
@@ -23,10 +24,10 @@ export const K = {
   abc: k('abc', 'Letters', { do: 'page', to: 'abc' }),
   more: k('more', 'All functions', { do: 'page', to: 'more' }),
   back: k('123', 'Main keys', { do: 'page', to: 'keys' }),
-  left: k('◀', 'Move left', { do: 'left' }),
-  right: k('▶', 'Move right', { do: 'right' }),
+  left: k({ icon: 'left' }, 'Move left', { do: 'left' }),
+  right: k({ icon: 'right' }, 'Move right', { do: 'right' }),
   flip: k('S⇄D', 'Switch between exact and decimal', { do: 'flip' }),
-  hide: k('▾', 'Hide keypad', { do: 'hide' }),
+  hide: k({ icon: 'down' }, 'Hide keypad', { do: 'hide' }),
 
   square: k([{ c: 'x' }, sup(chars('2'))], 'Squared', type([sup(chars('2'))]), a([{ c: 'x' }, sup(chars('3'))], 'Cubed', type([sup(chars('3'))]))),
   power: k([{ c: 'x' }, sup([{ c: 'y' }])], 'To the power of', tpl('sup'), a(box('root', [{ c: 'n' }], [{ c: 'x' }]), 'nth root', tpl('root'))),
@@ -60,7 +61,7 @@ export const K = {
   comma: char(',', 'Comma', undefined, 'num'),
   equals: char('=', 'Equals sign', undefined, 'num'),
   go: k('=', 'Calculate', { do: 'enter' }, undefined, 'go'),
-  enter: k('⏎', 'Enter', { do: 'enter' }, undefined, 'go'),
+  enter: k({ icon: 'enter' }, 'Enter', { do: 'enter' }, undefined, 'go'),
 };
 const letter = (c: string, alt?: KeyDef['alt']): KeyDef => k([{ c }], c, type(c), alt);
 const digit = (d: string) => char(d, d, undefined, 'num');

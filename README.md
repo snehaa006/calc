@@ -1,6 +1,6 @@
 # Calculator
 
-One app that does everyday sums, scientific maths, graphing, equation solving, matrices, statistics and conversions. Built with Expo SDK 58, runs in Expo Go.
+One app that does everyday sums, scientific maths, graphing, equation solving, matrices, statistics and conversions. It wears seven looks, grows a new one for each person it is passed to, and never animates the same way twice in a row. Built with Expo SDK 58, runs in Expo Go.
 
 ## Run it on your phone
 
@@ -20,9 +20,17 @@ Install Expo Go, keep the phone on the same Wi-Fi as the computer, then scan the
 | --- | --- |
 | `src/engine` | All the maths. No UI code, covered by `npm test` |
 | `src/math` | The editor and renderer for fractions, roots, powers, integrals |
-| `src/keypad` | The keypad every tab shares. `Key.tsx` is the only keycap component |
+| `src/keypad` | The keypad every tab shares. `Key.tsx` draws every keycap shape |
+| `src/look` | Looks: colours, fonts, wallpapers, sprites, buddies. `theme.ts` has the hand-made ones, `genes.ts` grows personal ones |
+| `src/fx` | Chaos: key moves, board moves, bursts, and the shows before an answer. `director.ts` decides what plays |
 | `src/screens` | One file per tab |
 | `src/state` | What the app remembers between launches |
-| `src/theme/theme.ts` | Every colour and font. A new look is a new `Theme` object |
 
 `src/engine/steps.ts` returns the line-by-line working for any calculation.
+
+## Adding to the fun
+
+- **A look:** add a `build(...)` line to `LOOKS` in `src/look/theme.ts`. Tests check that its text is readable.
+- **A key move:** add a function to `MOVES` in `src/fx/moves.ts`. It joins the shuffle by itself.
+- **A burst:** add an entry to `BURSTS` in `src/fx/bursts.ts`: a list of pieces and the path each follows.
+- **Shared links** open the address in `SITE` in `src/state/look.ts`. Change it if the web version moves.

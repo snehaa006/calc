@@ -9,7 +9,9 @@ import { blur, fields, focusField, useEnter, useTexts } from '../state/fields';
 import { useStore } from '../state/store';
 import { Item, readItems } from '../engine/graph';
 import { formatNumber } from '../engine/format';
-import { useTheme } from '../theme/theme';
+import { contrast, mix, readable } from '../look/color';
+import { InkContext, useTheme } from '../look/theme';
+import { Icon, IconName } from '../look/sprites';
 
 export function GraphScreen() {
   const t = useTheme();
@@ -23,6 +25,7 @@ export function GraphScreen() {
   const [playing, setPlaying] = useState<string | null>(null);
   const [table, setTable] = useState<string | null>(null);
   const [examples, setExamples] = useState(false);
+  const play = [t.keys.go.face, t.keys.num.face, t.keys.op.face, t.keys.wipe.face].find((c) => contrast(c, t.panel) > 2.4) ?? t.ink;
   const active = curves.findIndex((c) => c.id === focus);
 
   // Sweep a slider back and forth until it is stopped.
@@ -55,9 +58,10 @@ export function GraphScreen() {
         <GraphCanvas items={items} curves={shown} active={active} view={view} busy={!!playing} onView={(v) => graphStore.set({ view: v })} onTap={blur} />
         <Box style={{ position: 'absolute', right: 10, top: 10, gap: 6 }}>
           <Round s="+" say="Zoom in" go={() => zoom(1.5)} /><Round s="−" say="Zoom out" go={() => zoom(1 / 1.5)} />
-          {(view.cx !== homeView.cx || view.cy !== homeView.cy || view.scale !== homeView.scale) && <Round s="⌂" say="Back to the start" go={() => graphStore.set({ view: homeView })} />}
+          {(view.cx !== homeView.cx || view.cy !== homeView.cy || view.scale !== homeView.scale) && <Round icon="home" say="Back to the start" go={() => graphStore.set({ view: homeView })} />}
         </Box>
       </Box>
+      <InkContext.Provider value={{ ink: t.ink, dim: t.dim }}>
       <Box style={{ maxHeight: focus ? 190 : 290, borderTopWidth: 1, borderColor: t.line, backgroundColor: t.panel }}>
         <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, paddingRight: 10, paddingVertical: 6, gap: 8 }}>
           <Button quiet title="Add line" onPress={() => addCurve()} />
@@ -68,23 +72,24 @@ export function GraphScreen() {
         <ScrollView keyboardShouldPersistTaps="always">
           {used.map((k) => (
             <Box key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, borderTopWidth: 1, borderColor: t.grid }}>
-              <Pressable testID={`play-${k}`} accessibilityRole="button" accessibilityLabel={playing === k ? `Stop ${k}` : `Animate ${k}`} hitSlop={8} onPress={() => setPlaying(playing === k ? null : k)} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.keys.go.face, alignItems: 'center', justifyContent: 'center' }}>
-                {playing === k ? <Box style={{ width: 10, height: 10, backgroundColor: t.keys.go.ink }} /> : <Box style={{ marginLeft: 3, borderTopWidth: 6, borderBottomWidth: 6, borderLeftWidth: 10, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: t.keys.go.ink }} />}
+              <Pressable testID={`play-${k}`} accessibilityRole="button" accessibilityLabel={playing === k ? `Stop ${k}` : `Animate ${k}`} hitSlop={8} onPress={() => setPlaying(playing === k ? null : k)} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: play, alignItems: 'center', justifyContent: 'center' }}>
+                {playing === k ? <Box style={{ width: 10, height: 10, backgroundColor: readable(play) }} /> : <Box style={{ marginLeft: 3, borderTopWidth: 6, borderBottomWidth: 6, borderLeftWidth: 10, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: readable(play) }} />}
               </Pressable>
               <Label style={{ width: 78 }}><Text style={{ fontFamily: t.font.math, fontSize: 19 }}>{k}</Text>{` = ${formatNumber(Number(sliders[k].v.toFixed(2)))}`}</Label>
-              <Slider label={`Value of ${k}`} value={sliders[k].v} min={sliders[k].min} max={sliders[k].max} color={t.keys.go.face} onChange={(v) => { setPlaying(null); setSlider(k, v); }} />
+              <Slider label={`Value of ${k}`} value={sliders[k].v} min={sliders[k].min} max={sliders[k].max} color={play} onChange={(v) => { setPlaying(null); setSlider(k, v); }} />
             </Box>
           ))}
           {curves.map((c, i) => <CurveRow key={c.id} id={c.id} color={shown[i].color} hidden={!!c.hidden} item={items[i]} table={table === c.id} onTable={() => setTable(table === c.id ? null : c.id)} />)}
         </ScrollView>
       </Box>
+      </InkContext.Provider>
     </Box>
   );
 }
 
-function Round({ s, say, go }: { s: string; say: string; go: () => void }) {
+function Round({ s, icon, say, go }: { s?: string; icon?: IconName; say: string; go: () => void }) {
   const t = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={say} hitSlop={4} onPress={go} style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: t.keys.fn.face, borderBottomWidth: 3, borderColor: t.keys.fn.edge, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: t.ink, fontFamily: t.font.medium, fontSize: 19, lineHeight: 24 }}>{s}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={say} hitSlop={4} onPress={go} style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: t.keys.fn.face, borderBottomWidth: 3, borderColor: t.keys.fn.edge, alignItems: 'center', justifyContent: 'center' }}>{icon ? <Icon name={icon} size={20} color={t.keys.fn.ink} /> : <Text style={{ color: t.keys.fn.ink, fontFamily: 'Rubik_500Medium', fontSize: 19, lineHeight: 24 }}>{s}</Text>}</Pressable>;
 }
 
 function CurveRow({ id, color, hidden, item, table, onTable }: { id: string; color: string; hidden: boolean; item?: Item; table: boolean; onTable: () => void }) {
@@ -99,7 +104,7 @@ function CurveRow({ id, color, hidden, item, table, onTable }: { id: string; col
   });
   const p = item?.plot;
   return (
-    <Box style={{ borderTopWidth: 1, borderColor: t.grid, backgroundColor: focused ? t.body : t.panel }}>
+    <Box style={{ borderTopWidth: 1, borderColor: t.grid, backgroundColor: focused ? mix(t.panel, t.ink, 0.07) : t.panel }}>
       <Box style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, gap: 10 }}>
         <Pressable accessibilityRole="switch" accessibilityState={{ checked: !hidden }} accessibilityLabel={hidden ? 'Show this curve' : 'Hide this curve'} hitSlop={10} onPress={() => graphStore.set((s) => ({ curves: s.curves.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c)) }))}
           style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: color, backgroundColor: hidden ? 'transparent' : color }} />
