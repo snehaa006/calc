@@ -28,7 +28,15 @@ export function useStore<T extends object, R>(store: Store<T>, select: (s: T) =>
   return useSyncExternalStore(store.subscribe, get, get);
 }
 
+// A popup can vanish the moment you click away, so save straight away when the page is hidden.
+if (typeof document !== 'undefined') {
+  const now = () => { if (timer !== undefined) { clearTimeout(timer); saveAll(); } };
+  window.addEventListener('pagehide', now);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') now(); });
+}
+
 async function saveAll() {
+  timer = undefined;
   try { await AsyncStorage.setItem('calculator-v1', JSON.stringify(Object.fromEntries(saved.map((s) => [s.key, s.pick(s.store.get())])))); } catch { /* storage may be unavailable; the app works without it */ }
 }
 export async function restoreAll() {

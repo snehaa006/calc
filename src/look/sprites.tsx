@@ -76,13 +76,13 @@ export const Sprite = memo(function Sprite({ name, size, a, b, ink = '#14181C' }
   return <Svg width={size} height={size} viewBox="0 0 24 24">{ART[name]?.(a, b, ink)}</Svg>;
 });
 
-export type IconName = 'left' | 'right' | 'down' | 'enter' | 'home' | 'look' | 'close' | 'dice';
+export type IconName = 'dock' | 'left' | 'right' | 'down' | 'enter' | 'home' | 'look' | 'close' | 'dice';
 /** Drawn icons, because ◀ and ▶ turn into emoji on some phones. */
 export const Icon = memo(function Icon({ name, size, color }: { name: IconName; size: number; color: string }) {
   const s = { stroke: color, strokeWidth: 2.6, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {name === 'left' ? <Path d="M17 4L6 12l11 8z" fill={color} /> : name === 'right' ? <Path d="M7 4l11 8-11 8z" fill={color} /> : name === 'down' ? <Path d="M5 9l7 7 7-7" {...s} />
+      {name === 'dock' ? <><Rect x={3} y={4} width={18} height={16} rx={3} {...s} /><Rect x={13.5} y={4.5} width={7} height={15} rx={2} fill={color} /></> : name === 'left' ? <Path d="M17 4L6 12l11 8z" fill={color} /> : name === 'right' ? <Path d="M7 4l11 8-11 8z" fill={color} /> : name === 'down' ? <Path d="M5 9l7 7 7-7" {...s} />
         : name === 'enter' ? <Path d="M20 5v8H5M10 8l-5 5 5 5" {...s} /> : name === 'home' ? <Path d="M4 12l8-8 8 8M6.500 10.500V20h11v-9.500" {...s} /> : name === 'close' ? <Path d="M6 6l12 12M18 6L6 18" {...s} />
         : name === 'dice' ? <><Rect x={3.500} y={3.500} width={17} height={17} rx={4} {...s} />{[[8, 8], [16, 8], [12, 12], [8, 16], [16, 16]].map(([x, y]) => <Circle key={`${x}${y}`} cx={x} cy={y} r={1.700} fill={color} />)}</>
           : <><Path d="M4 20c0-3 1.500-4.500 4-4.500S12 17 12 18.500 10.500 21 8 21s-4-1-4-1z" fill={color} /><Path d="M11 15L20 3.500" {...s} strokeWidth={3.400} /></>}

@@ -38,7 +38,7 @@ function Card({ t, invite, onDone }: { t: Theme; invite: Person[] | null; onDone
       <Backdrop t={t} w={width} h={height} />
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: inset.top + 20, paddingBottom: inset.bottom + 20 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center', gap: 14 }}>
-          <View style={{ alignItems: 'center' }}><Buddy kind={t.buddy} t={t} size={130} /></View>
+          <View style={{ alignItems: 'center' }}><Buddy kind={t.buddy} t={t} size={height < 640 ? 84 : 130} /></View>
           <Text accessibilityRole="header" style={{ color: t.bodyInk, fontFamily: t.font.bold, fontSize: 32 * t.font.scale, lineHeight: 37 * Math.max(1, t.font.scale), textAlign: 'center' }}>{from ? `${from.name} passed you this calculator` : 'Whose calculator is this?'}</Text>
           <Label style={{ textAlign: 'center' }}>{from ? `You’re number ${place} in the chain. Tell it your name and it turns into yours, keeping two things from ${from.name}.` : 'Tell it your name and it grows a look nobody else has.'}</Label>
           {invite && invite.length > 1 && <ChainRow people={invite} />}

@@ -8,7 +8,7 @@ import { focusField, setRow, useDoc, useEnter } from '../state/fields';
 import { useStore } from '../state/store';
 import { evaluate } from '../engine/calc';
 import { present } from '../math/present';
-import { fit, toText } from '../math/cells';
+import { fit, span, toText } from '../math/cells';
 import { useTheme } from '../look/theme';
 import { Display } from '../look/Display';
 import { Buddy } from '../look/Buddy';
@@ -71,7 +71,7 @@ export function CalcScreen() {
             <Text numberOfLines={1} style={{ color: t.lcdInk, fontFamily: t.font.bold, fontSize: 22 * t.font.scale }}>{me ? `${me.name}’s calculator` : t.name}</Text>
           </View>
         )}
-        {history.map((h, i) => <Line key={h.id} entry={h} last={i === history.length - 1} fresh={fresh.current === h.id} />)}
+        {history.map((h, i) => <Line key={h.id} entry={h} last={i === history.length - 1} fresh={fresh.current === h.id} tight={size.h < 300} />)}
       </ScrollView>
       <View style={{ paddingHorizontal: 14, paddingBottom: 8, borderTopWidth: history.length ? 1 : 0, borderColor: t.lcdLine }}>
         <MathField id="calc" kind="calc" label="Calculation" size={fit(doc.row, 30, 22)} color={t.lcdInk} hint={history.length ? undefined : 'Type a sum, or 2x + 3 = 7'} />
@@ -85,13 +85,15 @@ export function CalcScreen() {
   );
 }
 
-function Line({ entry: h, last, fresh }: { entry: Entry; last: boolean; fresh: boolean }) {
+function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; fresh: boolean; tight: boolean }) {
   const t = useTheme();
   const showing = useStore(calcStore, (s) => !!s.show);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const lines = h.flipped && h.alt ? h.alt : h.lines;
-  const many = lines.length > 2;
+  // On a short display, several solutions share a line so none of them is hidden above the fold.
+  const abreast = tight && lines.length > 1 && lines.every((r) => span(r) <= 14);
+  const many = lines.length > 2 || abreast;
   const big = last && !many ? 38 : 24;
   const extras = [
     h.steps.length > 0 && { name: open ? 'Hide working' : 'Show working', go: () => setOpen(!open) },
@@ -103,7 +105,7 @@ function Line({ entry: h, last, fresh }: { entry: Entry; last: boolean; fresh: b
       <Pressable accessibilityRole="button" accessibilityLabel="Edit this again" onPress={() => { setRow('calc', h.row); focusField('calc', 'calc'); }}>
         <MathLine row={h.row} size={fit(h.row, 20, 16)} color={t.lcdDim} />
       </Pressable>
-      <Pressable testID={last ? 'answer' : undefined} disabled={!h.alt} onPress={() => flipEntry(h.id)} accessibilityHint={h.alt ? 'Switches between exact and decimal' : undefined} style={{ gap: 6 }}>
+      <Pressable testID={last ? 'answer' : undefined} disabled={!h.alt} onPress={() => flipEntry(h.id)} accessibilityHint={h.alt ? 'Switches between exact and decimal' : undefined} style={abreast ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 22, rowGap: 6 } : { gap: 6 }}>
         {all && h.digits
           ? <Text selectable style={{ color: t.lcdInk, fontFamily: t.font.regular, fontSize: 16, lineHeight: 23 }}>{h.digits}</Text>
           : lines.map((r, i) => <Entrance key={i} on={last && fresh && !showing} seed={h.id * 7 + i}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', alignItems: 'center' }}><Pressable disabled={!h.alt} onPress={() => flipEntry(h.id)}><MathView row={r} size={fit(r, big, 20)} color={t.lcdInk} /></Pressable></ScrollView></Entrance>)}

@@ -14,6 +14,22 @@ npx expo start
 
 Install Expo Go, keep the phone on the same Wi-Fi as the computer, then scan the QR code (Camera on iPhone, inside Expo Go on Android). If the phone can't connect, use `npx expo start --tunnel`.
 
+## Browser extension
+
+```bash
+npm run extension
+```
+
+This makes `dist/extension`. In Chrome, Edge or Brave open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The name, version and icons live in `extension/`. To publish it, zip the contents of `dist/extension` and upload that to the Chrome Web Store. Raise `version` in `extension/manifest.json` each time.
+
+## Website
+
+```bash
+npm run site
+```
+
+This makes `dist/site`, ready for any static host.
+
 ## Where things are
 
 | Folder | What it holds |

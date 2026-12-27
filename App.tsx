@@ -12,6 +12,7 @@ import { useCurtain } from './src/fx/Curtain';
 import { growMe, lookStore, randomLook, setStill, themeOf, watchInvites } from './src/state/look';
 import { LookSheet } from './src/screens/LookSheet';
 import { Welcome } from './src/screens/Welcome';
+import { dock, inPopup } from './src/state/browser';
 import { restoreAll, useStore } from './src/state/store';
 import { Tab, appStore } from './src/state/app';
 import { blur, fields, focusField, press } from './src/state/fields';
@@ -91,7 +92,7 @@ function Shell() {
   useEffect(() => watchInvites(blur), []);
   const greeting = !met || !!invite;
   useEffect(() => { if (greeting || sheet) blur(); }, [greeting, sheet]);
-  const size = (width < 350 ? 12 : width < 380 ? 13.5 : 15) * t.font.scale * (t.font.scale > 1.3 ? 0.88 : 1);
+  const size = (width < 350 ? 12 : width < 380 ? 13.5 : 15) * t.font.scale * (t.font.scale > 1.3 ? 0.88 : 1) * (inPopup ? 0.86 : 1);
   const tab = useStore(appStore, (s) => s.tab);
   const focus = useStore(fields, (s) => s.focus);
   useHardwareKeys();
@@ -108,6 +109,7 @@ function Shell() {
               <View style={{ height: 3, width: 22, borderRadius: 2, marginTop: 4, backgroundColor: tab === x.id ? t.bodyInk : 'transparent' }} />
             </Pressable>
           ))}
+          {inPopup && <Pressable testID="dock" accessibilityRole="button" accessibilityLabel="Dock at the side so it stays open" hitSlop={4} onPress={dock} style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}><Icon name="dock" size={21} color={t.bodyInk} /></Pressable>}
           <Pressable testID="looks" accessibilityRole="button" accessibilityLabel="Change the look" hitSlop={8} onPress={() => { tick(); lookStore.set({ sheet: true }); }} style={{ width: 34, height: 34, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 5 : 17, backgroundColor: t.keys.go.face, borderWidth: 2, borderColor: t.outline, alignItems: 'center', justifyContent: 'center' }}><Icon name="look" size={19} color={t.keys.go.ink} /></Pressable>
         </View>
         <Screen />

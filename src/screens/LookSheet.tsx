@@ -11,6 +11,7 @@ import { loadAllFaces } from '../look/useFace';
 import { ChainRow, MakeMine } from './Welcome';
 import { Chaos, growMe, lookStore, randomLook, shareLink, themeOf } from '../state/look';
 import { useStore } from '../state/store';
+import { dock, inExtension, inPopup, openTab } from '../state/browser';
 
 const CHAOS: { id: Chaos; name: string; about: string }[] = [
   { id: 'calm', name: 'Calm', about: 'Keys just press. Answers appear straight away.' },
@@ -43,7 +44,7 @@ export function LookSheet({ onClose }: { onClose: () => void }) {
     setLink(url); setCopied(false);
     try {
       if (Platform.OS !== 'web') await Share.share(Platform.OS === 'ios' ? { message, url } : { message: `${message} ${url}` });
-      else if (navigator.share) await navigator.share({ title: 'Calculator', text: message, url });
+      else if (navigator.share && !inExtension) await navigator.share({ title: 'Calculator', text: message, url });
       else await copy(url);
     } catch { /* they changed their mind, or this browser can't share; the link is on screen */ }
   };
@@ -79,6 +80,14 @@ export function LookSheet({ onClose }: { onClose: () => void }) {
         {me && <Button title="Pass it on" onPress={pass} />}
         {link ? <Pressable onPress={() => copy(link)} accessibilityRole="button" accessibilityLabel="Copy the link" style={{ backgroundColor: t.panel, borderRadius: 10, padding: 12, gap: 4 }}><Text selectable numberOfLines={2} style={{ color: t.ink, fontFamily: 'Rubik_400Regular', fontSize: 13 }}>{link}</Text>{Platform.OS === 'web' && <Text style={{ color: t.dim, fontFamily: t.font.medium, fontSize: 13 * t.font.scale }}>{copied ? 'Copied' : 'Tap to copy'}</Text>}</Pressable> : null}
         {s.chain.length > 0 && person && <ChainRow people={s.chain} me={person} />}
+
+        {inPopup && (
+          <>
+            {heading('Keep it open')}
+            <Label>This window closes when you click away. Dock it at the side to calculate while you browse.</Label>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><Button quiet title="Dock at the side" onPress={dock} /><Button quiet title="Open in a tab" onPress={openTab} /></View>
+          </>
+        )}
 
         {heading('How wild?')}
         <View style={{ marginHorizontal: -16 }}><Choices<Chaos> label="How wild" value={s.chaos} options={CHAOS} onChange={(chaos) => lookStore.set({ chaos, pickedChaos: true })} /></View>
