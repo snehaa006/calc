@@ -9,6 +9,7 @@ import { useStore } from '../state/store';
 import { tick } from '../fx/tick';
 import { MOVES, anyMove, play as perform, useChannels } from '../fx/moves';
 import { chaosNow } from '../state/look';
+import { Icon } from '../look/sprites';
 
 export function Label({ children, style, dim, bold, size = 15 }: { children: ReactNode; style?: StyleProp<TextStyle>; dim?: boolean; bold?: boolean; size?: number }) {
   const t = useTheme(), c = useInk();
@@ -57,6 +58,18 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
   const t = useTheme();
   return <InkContext.Provider value={{ ink: t.ink, dim: t.dim }}><View style={[{ backgroundColor: t.panel, borderRadius: corner(t), borderWidth: edge(t), borderColor: t.outline, padding: 14, gap: 10 }, style]}>{children}</View></InkContext.Provider>;
 }
+
+/** The top of a page you can go back from. */
+export function PageTitle({ title, about, back, onBack }: { title: string; about?: string; back: string; onBack: () => void }) {
+  const t = useTheme(), { dim } = useInk();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Pressable testID="back" accessibilityRole="button" accessibilityLabel={back} hitSlop={8} onPress={onBack} style={{ width: 42, height: 42, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 21, backgroundColor: t.keys.fn.face, alignItems: 'center', justifyContent: 'center' }}><Icon name="left" size={18} color={t.keys.fn.ink} /></Pressable>
+      <View style={{ flex: 1 }}><Text accessibilityRole="header" style={{ color: t.bodyInk, fontFamily: t.font.bold, fontSize: 24 * t.font.scale }}>{title}</Text>{about ? <Text style={{ color: dim, fontFamily: t.font.regular, fontSize: 14 * t.font.scale }}>{about}</Text> : null}</View>
+    </View>
+  );
+}
+export const Heading = ({ children }: { children: string }) => { const t = useTheme(); return <Text accessibilityRole="header" style={{ color: t.bodyInk, fontFamily: t.font.bold, fontSize: 18 * t.font.scale, marginTop: 6 }}>{children}</Text>; };
 
 /** Where answers appear on the tool screens: the same tinted glass as the main display. */
 export function Readout({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {

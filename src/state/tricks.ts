@@ -7,8 +7,12 @@ import type { Group } from '../tricks/types';
 import type { Kind } from '../tricks/abacus';
 
 export type Mode = 'learn' | 'watch' | 'play' | 'flash';
-type State = { open: string | null; group: Group | 'all'; lessons: string[]; lesson: string; mode: Mode; abacus: Kind; best: number; flashBest: number };
-export const trickStore = createStore<State>({ open: null, group: 'all', lessons: [], lesson: 'beads', mode: 'learn', abacus: 'soroban', best: 0, flashBest: 0 }, { key: 'tricks', pick: (s) => s });
+type State = {
+  /** The trick or place being shown, the subject being browsed, and what's in the search box. */
+  open: string | null; topic: Group | 'all' | null; find: string;
+  lessons: string[]; lesson: string; mode: Mode; abacus: Kind; best: number; flashBest: number;
+};
+export const trickStore = createStore<State>({ open: null, topic: null, find: '', lessons: [], lesson: 'beads', mode: 'learn', abacus: 'soroban', best: 0, flashBest: 0 }, { key: 'tricks', pick: ({ find: _f, topic: _t, ...s }) => s });
 
 export const fieldId = (id: string, i: number) => `tk-${id}-${i}`;
 export const plainRow = (n: number) => chars(String(n).replace('-', '−'));

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Button, Choices, ErrorText, Label, Panel, Readout, ToolScroll } from '../components/ui';
+import { BackHandler, Pressable, Text, TextInput, View, ViewStyle, useWindowDimensions } from 'react-native';
+import { Button, ErrorText, Heading, Label, PageTitle, Panel, Readout, ToolScroll } from '../components/ui';
+import { KeyGrid } from '../components/KeyGrid';
 import { NumberBox } from './StatsScreen';
 import { AbacusPage, Controls, celebrate } from './AbacusPage';
 import { ByHeart } from './ByHeart';
@@ -8,6 +9,9 @@ import { Drawing } from '../tricks/drawings';
 import { TRICKS, problem, trickById } from '../tricks/library';
 import { GROUPS, Group, Trick } from '../tricks/types';
 import { suggest } from '../tricks/suggest';
+import { Found, PLACES, example, find, shelf } from '../tricks/find';
+import { Glyph, GlyphName } from '../look/glyphs';
+import { tick } from '../fx/tick';
 import { closeTrick, fieldId, openTrick, plainRow, trickStore } from '../state/tricks';
 import { calcStore } from '../state/calc';
 import { useStore } from '../state/store';
@@ -23,60 +27,116 @@ import { Enter } from '../fx/Enter';
 import { bus } from '../fx/bus';
 import { chaosNow } from '../state/look';
 
+const back = () => { const s = trickStore.get(); if (s.open) closeTrick(); else trickStore.set({ topic: null }); };
+
 export function TricksScreen() {
-  const open = useStore(trickStore, (s) => s.open);
-  const { width } = useWindowDimensions(), w = Math.min(520, width) - 20;
-  useEffect(() => { if (!open) return; const sub = BackHandler.addEventListener('hardwareBackPress', () => { closeTrick(); return true; }); return () => sub.remove(); }, [open]);
+  const open = useStore(trickStore, (s) => s.open), topic = useStore(trickStore, (s) => s.topic);
+  const { width } = useWindowDimensions(), w = Math.min(520, width) - 20, deep = !!open || !!topic;
+  useEffect(() => { if (!deep) return; const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; }); return () => sub.remove(); }, [deep]);
   const t = open ? trickById(open) : null;
   return (
-    <ToolScroll key={open ?? 'home'} style={{ paddingHorizontal: 10 }}>
-      {!open ? <Home /> : <><Back title={t?.name ?? ({ abacus: 'Abacus', sprint: '60-second sprint', heart: 'Know by heart' } as Record<string, string>)[open] ?? ''} />{t ? <Lesson t={t} w={w} /> : open === 'abacus' ? <AbacusPage w={w} /> : open === 'sprint' ? <Sprint /> : <ByHeart />}</>}
+    <ToolScroll key={open ?? topic ?? 'home'} style={{ paddingHorizontal: 10 }}>
+      {t ? <><PageTitle title={t.name} about={t.hook} back="Back to the list" onBack={back} /><Lesson t={t} w={w} /></>
+        : open ? <><PageTitle title={PLACES.find((p) => p.id === open)?.name ?? ''} back="All tricks" onBack={back} />{open === 'abacus' ? <AbacusPage w={w} /> : open === 'sprint' ? <Sprint /> : <ByHeart />}</>
+          : topic ? <Topic topic={topic} /> : <Home w={w} />}
     </ToolScroll>
   );
 }
 
-function Back({ title }: { title: string }) {
-  const t = useTheme();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Pressable testID="back" accessibilityRole="button" accessibilityLabel="All tricks" hitSlop={8} onPress={closeTrick} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.keys.fn.face, alignItems: 'center', justifyContent: 'center' }}><Icon name="left" size={18} color={t.keys.fn.ink} /></Pressable><Text accessibilityRole="header" style={{ flex: 1, color: t.bodyInk, fontFamily: t.font.bold, fontSize: 24 * t.font.scale }}>{title}</Text></View>;
-}
-
 /** Which tricks suit the last thing worked out on the Calc tab. */
-export function useTips(): { ask: string; row: ReturnType<typeof calcStore.get>['history'][number]['row']; tips: ReturnType<typeof suggest> } | null {
+function useTips(): { row: ReturnType<typeof calcStore.get>['history'][number]['row']; tips: ReturnType<typeof suggest> } | null {
   const last = useStore(calcStore, (s) => s.history[s.history.length - 1]), angle = useStore(calcStore, (s) => s.angle);
-  return useMemo(() => { if (!last) return null; const ask = toText(last.row), tips = suggest(ask, angle); return tips.length ? { ask, row: last.row, tips } : null; }, [last, angle]);
+  return useMemo(() => { if (!last) return null; const tips = suggest(toText(last.row), angle); return tips.length ? { row: last.row, tips } : null; }, [last, angle]);
 }
 
-function Home() {
-  const t = useTheme(), group = useStore(trickStore, (s) => s.group), best = useStore(trickStore, (s) => s.best), done = useStore(trickStore, (s) => s.lessons.length), tips = useTips();
-  const list = TRICKS.filter((k) => group === 'all' || k.group === group);
-  const tile = (id: string, name: string, about: string, look: 'go' | 'op' | 'wipe' | 'num') => { const c = t.keys[look], line = t.shape === 'chalk'; return (
-    <Pressable key={id} testID={`open-${id}`} accessibilityRole="button" onPress={() => openTrick(id)} style={{ flexBasis: '47%', flexGrow: 1, minHeight: 92, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 14, backgroundColor: c.face, borderBottomWidth: 4, borderColor: line ? c.ink : c.edge, borderWidth: line ? 1.5 : 0, padding: 12, justifyContent: 'space-between' }}>
-      <Text style={{ color: c.ink, fontFamily: t.font.bold, fontSize: 19 * t.font.scale }}>{name}</Text><Text style={{ color: c.ink, fontFamily: t.font.regular, fontSize: 14 * t.font.scale }}>{about}</Text>
-    </Pressable>
-  ); };
+/** Subjects are keys, because this is a calculator. */
+const SIGNS: Record<Group, { sign: string; look?: 'op' }> = { multiply: { sign: '×', look: 'op' }, squares: { sign: '√', look: 'op' }, add: { sign: '+', look: 'op' }, divide: { sign: '÷', look: 'op' }, percent: { sign: '%' }, jee: { sign: 'JEE' }, magic: { sign: 'calendar' }, machines: { sign: 'beads' } };
+const count = (g: Group) => TRICKS.filter((k) => k.group === g).length;
+
+function Home({ w }: { w: number }) {
+  const text = useStore(trickStore, (s) => s.find), best = useStore(trickStore, (s) => s.best), done = useStore(trickStore, (s) => s.lessons.length), tips = useTips(), t = useTheme();
+  const found = useMemo(() => find(text), [text]);
+  const about = (id: string) => (id === 'abacus' && done ? `${done} of 7 lessons done` : id === 'sprint' && best ? `Your best: ${best}` : PLACES.find((p) => p.id === id)!.about);
   return (
     <>
-      {tips && (
-        <Readout>
-          <Label dim size={14}>You just worked out</Label>
-          <MathView row={tips.row} size={fit(tips.row, 28, 18)} color={t.lcdInk} />
-          <Label>You could have done it by hand:</Label>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{tips.tips.map((x, i) => <Button key={x.id} quiet={i > 0} title={trickById(x.id)!.name} onPress={() => openTrick(x.id, x.args)} />)}</View>
-        </Readout>
-      )}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {tile('abacus', 'Abacus', done ? `${done} of 7 lessons done` : 'Learn it from the first bead', 'go')}{tile('sprint', '60-second sprint', best ? `Your best: ${best}` : 'No calculator. Go.', 'wipe')}{tile('heart', 'Know by heart', 'Squares, logs, fractions', 'op')}{tile('slide', 'Slide rule', 'What came before this', 'num')}
-      </View>
-      <View style={{ marginHorizontal: -10 }}><Choices<Group | 'all'> label="Kind of trick" options={[{ id: 'all', name: `All ${TRICKS.length}` }, ...GROUPS]} value={group} onChange={(g) => trickStore.set({ group: g })} /></View>
-      <Panel style={{ paddingVertical: 4, gap: 0 }}>{list.map((k, i) => <Item key={k.id} k={k} first={!i} />)}</Panel>
+      <Search text={text} />
+      {found ? <Results found={found} text={text} about={about} /> : <>
+        {tips && (
+          <Readout style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10 }}><MathView row={tips.row} size={fit(tips.row, 24, 17, 200)} color={t.lcdInk} /><Label>by hand:</Label></View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{tips.tips.map((x, i) => <Button key={x.id} compact quiet={i > 0} title={trickById(x.id)!.name} onPress={() => openTrick(x.id, x.args)} />)}</View>
+          </Readout>
+        )}
+        <KeyGrid width={w} items={GROUPS.map((g) => ({ id: g.id, name: g.name, ...SIGNS[g.id], label: `${g.name}, ${count(g.id)} tricks` }))} onPick={(topic) => trickStore.set({ topic: topic as Group })} />
+        <Heading>Learn and play</Heading>
+        <Panel style={{ paddingVertical: 4, gap: 0 }}>
+          {PLACES.map((p, i) => <Line key={p.id} id={`open-${p.id}`} sign={p.sign} name={p.name} about={about(p.id)} first={!i} go={() => openTrick(p.id)} />)}
+          <Line id="open-slide" sign="length" name="Slide rule" about="What came before this" go={() => openTrick('slide')} />
+          <Line id="open-all" sign="list" name={`All ${TRICKS.length} tricks`} about="The whole list, by subject" go={() => trickStore.set({ topic: 'all' })} />
+        </Panel>
+      </>}
     </>
   );
 }
-function Item({ k, first }: { k: Trick; first: boolean }) {
+
+function Search({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.panel, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 26, borderWidth: 2, borderColor: text ? t.ink : t.line, paddingLeft: 14, paddingRight: 6, minHeight: 52 }}>
+      <Glyph name="search" size={22} color={t.ink} />
+      <TextInput testID="find" value={text} onChangeText={(x) => trickStore.set({ find: x })} onFocus={blur} placeholder="Search, or type 47 × 53" placeholderTextColor={t.dim} autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search the tricks, or type a sum"
+        style={{ flex: 1, minWidth: 0, color: t.ink, fontFamily: t.font.medium, fontSize: 17 * t.font.scale, paddingVertical: 10 }} />
+      {text ? <Pressable testID="find-clear" accessibilityRole="button" accessibilityLabel="Clear the search" hitSlop={6} onPress={() => trickStore.set({ find: '' })} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={18} color={t.ink} /></Pressable> : null}
+    </View>
+  );
+}
+
+function Results({ found, text, about }: { found: Found; text: string; about: (id: string) => string }) {
+  const n = found.tricks.length + found.places.length, t = useTheme();
+  if (!n) return (
+    <>
+      <Label>{`Nothing matches “${text.trim()}”. Try one of these:`}</Label>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['multiply', 'square root', 'percent', 'birthday', '47 × 53'].map((x) => <Button key={x} quiet title={x} onPress={() => trickStore.set({ find: x })} />)}</View>
+    </>
+  );
+  return (
+    <>
+      <Text testID="found" style={{ color: t.bodyInk, fontFamily: t.font.bold, fontSize: 18 * t.font.scale }}>{found.sum ? `${n} ${n === 1 ? 'way' : 'ways'} to do ${found.sum}` : `${n} ${n === 1 ? 'match' : 'matches'}`}</Text>
+      <Panel style={{ paddingVertical: 4, gap: 0 }}>
+        {found.places.map((id, i) => { const p = PLACES.find((x) => x.id === id)!; return <Line key={id} id={`open-${id}`} sign={p.sign} name={p.name} about={about(id)} first={!i} go={() => openTrick(id)} />; })}
+        {found.tricks.map((x, i) => <Item key={x.id} id={x.id} args={found.sum ? x.args : undefined} first={!i && !found.places.length} />)}
+      </Panel>
+    </>
+  );
+}
+
+function Topic({ topic }: { topic: Group | 'all' }) {
+  const group = GROUPS.find((g) => g.id === topic);
+  return (
+    <>
+      <PageTitle title={group?.name ?? 'All tricks'} about={`${group ? count(group.id) : TRICKS.length} tricks`} back="All subjects" onBack={back} />
+      {shelf(topic).map((s) => <React.Fragment key={s.title}><Heading>{s.title}</Heading><Panel style={{ paddingVertical: 4, gap: 0 }}>{s.ids.map((id, i) => <Item key={id} id={id} first={!i} />)}</Panel></React.Fragment>)}
+    </>
+  );
+}
+
+const rowStyle = (first: boolean | undefined, line: string) => ({ pressed }: { pressed: boolean }): ViewStyle => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 9, borderTopWidth: first ? 0 : 1, borderColor: line, opacity: pressed ? 0.6 : 1 });
+/** A trick, by name, with the kind of sum it is for. */
+function Item({ id, args, first }: { id: string; args?: number[]; first?: boolean }) {
+  const t = useTheme(), { ink, dim } = useInk(), k = trickById(id)!;
+  return (
+    <Pressable testID={`trick-${id}`} accessibilityRole="button" onPress={() => openTrick(id, args)} style={rowStyle(first, t.line)}>
+      <View style={{ flex: 1, gap: 2 }}><Text style={{ color: ink, fontFamily: t.font.bold, fontSize: 17 * t.font.scale }}>{k.name}</Text><Text style={{ color: dim, fontFamily: t.font.medium, fontSize: 15 * t.font.scale }}>{example(id, args)}</Text></View>
+      <Icon name="right" size={12} color={dim} />
+    </Pressable>
+  );
+}
+function Line({ id, sign, name, about, first, go }: { id: string; sign: GlyphName; name: string; about: string; first?: boolean; go: () => void }) {
   const t = useTheme(), { ink, dim } = useInk();
   return (
-    <Pressable testID={`trick-${k.id}`} accessibilityRole="button" onPress={() => openTrick(k.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: first ? 0 : 1, borderColor: t.line, opacity: pressed ? 0.6 : 1 })}>
-      <View style={{ flex: 1, gap: 1 }}><Text style={{ color: ink, fontFamily: t.font.bold, fontSize: 16 * t.font.scale }}>{k.name}</Text><Text style={{ color: dim, fontFamily: t.font.regular, fontSize: 14 * t.font.scale }}>{k.hook}</Text></View>
+    <Pressable testID={id} accessibilityRole="button" onPress={go} style={rowStyle(first, t.line)}>
+      <Glyph name={sign} size={26} color={ink} />
+      <View style={{ flex: 1, gap: 1 }}><Text style={{ color: ink, fontFamily: t.font.bold, fontSize: 17 * t.font.scale }}>{name}</Text><Text style={{ color: dim, fontFamily: t.font.regular, fontSize: 14 * t.font.scale }}>{about}</Text></View>
       <Icon name="right" size={12} color={dim} />
     </Pressable>
   );
@@ -98,10 +158,9 @@ function Lesson({ t: k, w }: { t: Trick; w: number }) {
   if (quiz) return <Quiz k={k} onStop={() => { blur(); setQuiz(false); }} />;
   return (
     <>
-      <Label>{k.hook}</Label>
-      <Panel>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{k.inputs.map((x, j) => <NumberBox key={ids[j]} id={ids[j]} name={x.label} hint={String(k.start[j])} next={ids[j + 1]} />)}</View>
-        <View style={{ flexDirection: 'row', gap: 8 }}><Button quiet title="Other numbers" onPress={deal} />{k.quiz !== false && <Button quiet title="Practise" onPress={() => { blur(); setQuiz(true); }} />}</View>
+      <Panel style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 12 }}>
+        {k.inputs.map((x, j) => <NumberBox key={ids[j]} id={ids[j]} name={x.label} hint={String(k.start[j])} next={ids[j + 1]} min={70} />)}
+        <Pressable testID="deal" accessibilityRole="button" accessibilityLabel="Other numbers" onPress={() => { tick(); deal(); }} style={{ width: 42, height: 42, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 12, backgroundColor: t.keys.op.face, alignItems: 'center', justifyContent: 'center' }}><Icon name="dice" size={24} color={t.keys.op.ink} /></Pressable>
       </Panel>
       {wrong ? <ErrorText>{wrong}</ErrorText> : null}
       {work && step && (
@@ -114,6 +173,7 @@ function Lesson({ t: k, w }: { t: Trick; w: number }) {
           {last && <Label dim size={14}>{real !== null ? `The calculator says ${Number(real.toPrecision(6))}${/≈/.test(work.answer) ? `, so you’re within ${Math.max(0.01, Number(((Math.abs(estimated(work.answer) - real) / Math.abs(real)) * 100).toFixed(2)))}%.` : '.'}` : `The calculator agrees: ${k.truth(args)}.`}</Label>}
         </Readout>
       )}
+      {k.quiz !== false && <Button title="Practise this" onPress={() => { blur(); setQuiz(true); }} />}
       <Panel>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: why }} onPress={() => setWhy(!why)}><Text style={{ color: t.ink, fontFamily: t.font.bold, fontSize: 16 * t.font.scale, textDecorationLine: 'underline' }}>{why ? 'Why it works' : 'Why does this work?'}</Text></Pressable>
         {why && <Label>{k.why}</Label>}

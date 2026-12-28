@@ -45,9 +45,9 @@ function candidates(n: Node): Tip[] {
   return [];
 }
 
-export function suggest(text: string, angle: string): Tip[] {
+export function suggest(text: string, angle: string, most = 3): Tip[] {
   let n: Node;
   try { n = parse(text); } catch (e) { if (e instanceof CalcError) return []; throw e; }
   const seen = new Set<string>();
-  return candidates(n).filter((t) => { const k = trickById(t.id)!; if (seen.has(t.id) || problem(k, t.args) || (t.id === 'trig' && angle !== 'deg')) return false; seen.add(t.id); return true; }).slice(0, 3);
+  return candidates(n).filter((t) => { const k = trickById(t.id)!; if (seen.has(t.id) || problem(k, t.args) || (t.id === 'trig' && angle !== 'deg')) return false; seen.add(t.id); return true; }).slice(0, most);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { example, find, shelf } from '../src/tricks/find';
 import { TRICKS, problem, trickById } from '../src/tricks/library';
 import { GROUPS } from '../src/tricks/types';
 import { LESSONS, Rod, goal, moves, setTo, tapBead, valueOf } from '../src/tricks/abacus';
@@ -51,4 +52,22 @@ test('suggests a fitting trick for what was just worked out', () => {
   expect(s('97×94')[0]).toBe('near'); expect(s('43×47')[0]).toBe('pair10'); expect(s('72×11')[0]).toBe('eleven'); expect(s('637×999')[0]).toBe('nines'); expect(s('85^(2)')[0]).toBe('sq5'); expect(s('47^(2)')[0]).toBe('sq50'); expect(s('48×25')[0]).toBe('five'); expect(s('13×17')[0]).toBe('pair10'); expect(s('13×18')[0]).toBe('teens'); expect(s('47×53')[0]).toBe('middle'); expect(s('48×52')[0]).toBe('middle'); expect(s('21×13')).toContain('sticks'); expect(s('47×86')[0]).toBe('cross');
   expect(s('267+398')[0]).toBe('round'); expect(s('4678+2859')[0]).toBe('leftadd'); expect(s('1000−638')[0]).toBe('from1000'); expect(s('503−278')[0]).toBe('countup'); expect(s('342÷5')[0]).toBe('div5'); expect(s('2132÷9')[0]).toBe('div9'); expect(s('8%×50')[0]).toBe('pswap'); expect(s('sqrt(7056)')[0]).toBe('sqrt'); expect(s('sqrt(70)')[0]).toBe('sqrtapprox'); expect(s('7^(123)')[0]).toBe('unit'); expect(s('1.02^(5)')[0]).toBe('smallx'); expect(s('sin(60)')[0]).toBe('trig'); expect(suggest('sin(60)', 'rad')).toEqual([]); expect(s('100!')[0]).toBe('zeros'); expect(s('((342)/(5))')[0]).toBe('div5');
   for (const q of ['2+3×4', 'x^(2)', 'π', '5', '', '1÷0', '0.1+0.2', 'x+1=2']) expect(suggest(q, 'deg').every((t) => !problem(trickById(t.id)!, t.args)), q).toBe(true); expect(s('x^(2)')).toEqual([]);
+});
+describe('finding a trick', () => {
+  const ids = (q: string) => find(q)!.tricks.map((x) => x.id), top = (q: string) => ids(q)[0];
+  test('by subject, by nickname, by slip of the finger', () => {
+    const all = TRICKS.filter((k) => k.group === 'multiply').map((k) => k.id); expect(ids('multiply').slice(0, all.length).sort()).toEqual([...all].sort()); expect(ids('multiplication tricks').length).toBeGreaterThanOrEqual(all.length); expect(ids('multipy').length).toBeGreaterThan(10);
+    expect(ids('percent')).toContain('pbuild'); expect(ids('subtract')).toContain('from1000'); expect(ids('jee').length).toBeGreaterThanOrEqual(TRICKS.filter((k) => k.group === 'jee').length);
+    expect(top('japanese')).toBe('sticks'); expect(top('birthday')).toBe('doomsday'); expect(top('gcd')).toBe('hcf'); expect(top('sin')).toBe('trig'); expect(top('cube root')).toBe('cbrt'); expect(top('6174')).toBe('kaprekar'); expect(ids('vedic')).toEqual(expect.arrayContaining(['cross', 'near'])); expect(top('how do i square a number')).toMatch(/^sq|duplex/);
+    expect(find('abacus')!.places).toEqual(['abacus']); expect(find('sprint')!.places).toEqual(['sprint']);
+  });
+  test('by the sum itself, with those numbers ready', () => {
+    for (const q of ['47 × 53', '47x53', '47*53', '47 x 53 =']) { const f = find(q)!; expect(f.sum, q).toBe('47 × 53'); expect(f.tricks[0].id).toBe('middle'); expect(f.tricks.length).toBeGreaterThan(2); }
+    expect(top('√7056')).toBe('sqrt'); expect(find('8% of 50')!.tricks[0]).toEqual({ id: 'pswap', args: [8, 50] }); expect(top('1000-347')).toBe('from1000'); expect(example('near', [96, 93])).toContain('96');
+  });
+  test('nothing in, nothing out; nonsense says so', () => { expect(find('   ')).toBeNull(); expect(find('qwertyuiop')).toEqual({ sum: null, tricks: [], places: [] }); expect(find('+++')).not.toBeNull(); expect(find('((((')).not.toBeNull(); expect(find('the')!.tricks).toEqual([]); });
+  test('every trick is on a shelf, once, and can be found by its own name', () => {
+    for (const g of [...GROUPS.map((x) => x.id), 'all'] as const) { const on = shelf(g).flatMap((s) => s.ids); expect(new Set(on).size).toBe(on.length); expect(on.length).toBe(g === 'all' ? TRICKS.length : TRICKS.filter((k) => k.group === g).length); expect(shelf(g)[0].ids.length).toBeGreaterThan(0); }
+    for (const k of TRICKS) { expect(ids(k.name).slice(0, 4), k.name).toContain(k.id); expect(example(k.id).length).toBeGreaterThan(0); }
+  });
 });

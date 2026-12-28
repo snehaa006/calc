@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button, Choices, ErrorText, Label, Panel, Readout } from '../components/ui';
 import { NumberBox } from './StatsScreen';
 import { Abacus } from '../tricks/Abacus';
@@ -11,7 +11,7 @@ import { readNumber, useNumbers } from '../state/numbers';
 import { MathField } from '../math/MathField';
 import { formatNumber } from '../engine/format';
 import { bus } from '../fx/bus';
-import { cheer } from '../fx/tick';
+import { cheer, tick } from '../fx/tick';
 import { chaosNow } from '../state/look';
 import { InkContext, useTheme } from '../look/theme';
 import { mix } from '../look/color';
@@ -60,8 +60,10 @@ function Learn({ w }: { w: number }) {
   const tap = (rod: number, part: 'h' | 'e', index: number) => { setDemo(null); const next = tapBead(rods, rod, part, index); setRods(next); if (valueOf(next) === target) celebrate(box.current); };
   return (
     <>
-      <View style={{ marginHorizontal: -10 }}><Choices label="Lesson" options={LESSONS.map((l, i) => ({ id: l.id, name: `${done.includes(l.id) ? '✓ ' : ''}${i + 1}. ${l.name}` }))} value={lesson.id} onChange={(x) => trickStore.set({ lesson: x })} /></View>
-      <Panel><Label size={15}>{lesson.intro}</Label></Panel>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        {LESSONS.map((l, i) => { const on = l.id === lesson.id, past = done.includes(l.id), c = on ? t.keys.on : past ? t.keys.op : t.keys.fn; return <Pressable key={l.id} testID={`lesson-${i + 1}`} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`Lesson ${i + 1}, ${l.name}${past ? ', done' : ''}`} hitSlop={4} onPress={() => { tick(); trickStore.set({ lesson: l.id }); }} style={{ width: 40, height: 40, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.face, borderWidth: t.shape === 'chalk' ? 1.5 : 0, borderColor: c.ink }}><Text style={{ color: c.ink, fontFamily: t.font.bold, fontSize: 16 * t.font.scale }}>{past && !on ? '✓' : i + 1}</Text></Pressable>; })}
+      </View>
+      <Panel style={{ gap: 4 }}><Label bold size={17}>{lesson.name}</Label><Label size={15}>{lesson.intro}</Label></Panel>
       <Readout style={{ paddingHorizontal: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text testID="task" style={{ color: t.lcdInk, fontFamily: t.font.bold, fontSize: 28 * t.font.scale }}>{task.ask}</Text>

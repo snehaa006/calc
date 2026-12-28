@@ -1,54 +1,87 @@
-import React from 'react';
-import { Pressable, View } from 'react-native';
-import { Choices, ErrorText, Label, Panel, Readout, ToolScroll } from '../components/ui';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Choices, ErrorText, Heading, Label, PageTitle, Panel, Readout, ToolScroll } from '../components/ui';
+import { KeyGrid } from '../components/KeyGrid';
+import { Glyph } from '../look/glyphs';
+import { Icon } from '../look/sprites';
+import { tick } from '../fx/tick';
 import { MathField } from '../math/MathField';
 import { Facts, NumberBox } from './StatsScreen';
 import { toolStore } from '../state/tools';
 import { useStore } from '../state/store';
 import { blur, setRow, useEnter, useTexts } from '../state/fields';
 import { useNumbers } from '../state/numbers';
-import { BASES, CATEGORIES, Category, compound, convert, emi, parseBase, showBase, sip } from '../engine/units';
+import { BASES, CATEGORIES, Category, Unit, compound, convert, emi, parseBase, showBase, sip } from '../engine/units';
 import { formatNumber } from '../engine/format';
 import { chars } from '../math/cells';
 import { useTheme } from '../look/theme';
 
-const EXTRA = [{ id: 'bases', name: 'Number bases' }, { id: 'tip', name: 'Bill split' }, { id: 'discount', name: 'Discount' }, { id: 'loan', name: 'Loan EMI' }, { id: 'growth', name: 'Savings' }];
+const EXTRA = [{ id: 'bases', name: 'Number bases', sign: '01', about: 'Binary, octal, decimal, hex' }, { id: 'tip', name: 'Bill split', sign: 'tip', about: 'Add a tip and share it out' }, { id: 'discount', name: 'Discount', sign: 'discount', about: 'What you pay after money off' }, { id: 'loan', name: 'Loan EMI', sign: 'loan', about: 'What a loan costs each month' }, { id: 'growth', name: 'Savings', sign: 'growth', about: 'What your money grows into' }];
+const home = () => { blur(); toolStore.set({ converting: null }); };
 
 export function ConvertScreen() {
-  const id = useStore(toolStore, (s) => s.convert);
-  const cat = CATEGORIES.find((c) => c.id === id);
+  const id = useStore(toolStore, (s) => s.converting), { width } = useWindowDimensions(), w = Math.min(520, width) - 20;
+  useEffect(() => { if (!id) return; const sub = BackHandler.addEventListener('hardwareBackPress', () => { home(); return true; }); return () => sub.remove(); }, [id]);
+  const cat = CATEGORIES.find((c) => c.id === id), extra = EXTRA.find((e) => e.id === id), go = (converting: string) => { blur(); toolStore.set({ converting }); };
   return (
-    <ToolScroll>
-      <Choices label="What to convert" value={id} onChange={(convert) => { toolStore.set({ convert }); blur(); }} options={[...CATEGORIES.map((c) => ({ id: c.id, name: c.name })), ...EXTRA]} />
-      <View style={{ paddingHorizontal: 10, gap: 12 }}>{cat ? <Units key={id} cat={cat} /> : id === 'bases' ? <Bases /> : id === 'tip' ? <Tip /> : id === 'discount' ? <Discount /> : id === 'loan' ? <Loan /> : <Growth />}</View>
+    <ToolScroll key={id ?? 'home'} style={{ paddingHorizontal: 10 }}>
+      {cat || extra ? <>
+        <PageTitle title={(cat ?? extra)!.name} about={extra?.about} back="All conversions" onBack={home} />
+        {cat ? <Units cat={cat} /> : id === 'bases' ? <Bases /> : id === 'tip' ? <Tip /> : id === 'discount' ? <Discount /> : id === 'loan' ? <Loan /> : <Growth />}
+      </> : <>
+        <Heading>Units</Heading>
+        <KeyGrid width={w} items={[...CATEGORIES.map((c) => ({ id: c.id, name: c.name, sign: c.id })), { id: 'bases', name: 'Number bases', sign: '01' }]} onPick={go} />
+        <Heading>Money</Heading>
+        <KeyGrid width={w} items={EXTRA.filter((e) => e.id !== 'bases').map((e) => ({ id: e.id, name: e.name, sign: e.sign, look: 'op' as const }))} onPick={go} />
+      </>}
     </ToolScroll>
   );
 }
 
+/** Two cards and an arrow: this much of one thing is that much of another. */
 function Units({ cat }: { cat: Category }) {
   const t = useTheme();
-  const units = useStore(toolStore, (s) => s.units);
-  const [from] = units[cat.id] ?? cat.start;
-  const unit = cat.units.find((u) => u.id === from) ?? cat.units[0];
+  const saved = useStore(toolStore, (s) => s.units[cat.id]) ?? cat.start, [choosing, choose] = useState<'from' | 'to' | null>(null), [all, setAll] = useState(false);
+  const from = cat.units.find((u) => u.id === saved[0]) ?? cat.units[0], other = cat.start.find((x) => x !== from.id)!, to = cat.units.find((u) => u.id === saved[1] && u.id !== from.id) ?? cat.units.find((u) => u.id === other)!;
   const [x] = useNumbers({ unit: 1 });
   useEnter('unit', blur);
-  const [first, second] = cat.start;
-  const lead = cat.units.find((u) => u.id === (unit.id === first ? second : first))!;
-  const show = (u: typeof unit) => (Number.isNaN(x) ? '…' : formatNumber(convert(x, unit, u), 9));
+  const set = (a: Unit, b: Unit) => { toolStore.set((s) => ({ units: { ...s.units, [cat.id]: [a.id, b.id] } })); choose(null); };
+  const say = (v: number, a: Unit, b: Unit, digits = 9) => (Number.isNaN(v) ? '…' : formatNumber(convert(v, a, b), digits));
+  // Picking the unit that's already on the other card swaps the two.
+  const pick = (u: Unit) => (choosing === 'from' ? set(u, u.id === to.id ? from : to) : set(u.id === from.id ? to : from, u));
+  const answer = say(x, from, to), big = Math.min(38, 300 / Math.max(6, answer.length + to.id.length * 0.7) / 0.58);
+  const unitButton = (u: Unit, side: 'from' | 'to') => { const c = t.keys.fn, on = choosing === side; return (
+    <Pressable testID={`unit-${side}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${side === 'from' ? 'From' : 'To'} ${u.name}. Tap to change`} onPress={() => { tick(); blur(); choose(on ? null : side); }} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 4 : 20, backgroundColor: c.face, borderWidth: t.shape === 'chalk' ? 1.5 : 0, borderColor: c.ink }}>
+      <Text style={{ color: c.ink, fontFamily: t.font.bold, fontSize: 16 * t.font.scale }}>{u.name}</Text><View style={{ transform: [{ rotate: on ? '180deg' : '0deg' }] }}><Icon name="down" size={14} color={c.ink} /></View>
+    </Pressable>
+  ); };
+  const list = choosing && (
+    <Panel style={{ paddingVertical: 4, gap: 0 }}>
+      {cat.units.map((u, i) => { const on = u.id === (choosing === 'from' ? from : to).id; return <Pressable key={u.id} testID={`pick-${u.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => { tick(); pick(u); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46, borderTopWidth: i ? 1 : 0, borderColor: t.line, opacity: pressed ? 0.6 : 1 })}><Label bold={on} size={16}>{u.name}</Label><Label dim={!on} bold={on} size={16}>{u.id}</Label></Pressable>; })}
+    </Panel>
+  );
   return (
     <>
       <Panel>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><MathField id="unit" kind="number" label="Amount" size={34} hint="1" style={{ flex: 1 }} /><Label size={24} bold>{unit.id}</Label></View>
-        <View style={{ marginHorizontal: -14 }}><Choices label="From unit" value={unit.id} options={cat.units.map((u) => ({ id: u.id, name: u.id }))} onChange={(u) => toolStore.set((s) => ({ units: { ...s.units, [cat.id]: [u, second] } }))} /></View>
+        {unitButton(from, 'from')}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><MathField id="unit" kind="number" label="Amount" size={38} hint="1" style={{ flex: 1 }} /><Label size={24} bold>{from.id}</Label></View>
       </Panel>
+      {choosing === 'from' && list}
+      <View style={{ alignItems: 'center', marginVertical: -26, zIndex: 2 }}>
+        <Pressable testID="swap" accessibilityRole="button" accessibilityLabel="Swap the two units" hitSlop={6} onPress={() => { tick(); set(to, from); }} style={{ width: 50, height: 50, borderRadius: t.shape === 'pixel' || t.shape === 'comic' ? 6 : 25, backgroundColor: t.keys.go.face, borderWidth: 4, borderColor: t.body, alignItems: 'center', justifyContent: 'center' }}><Glyph name="swap" size={24} color={t.keys.go.ink} /></Pressable>
+      </View>
       <Readout>
-        <Label size={32}>{`${show(lead)} ${lead.id}`}</Label>
-        <View>
-          {cat.units.filter((u) => u.id !== unit.id && u.id !== lead.id).map((u) => (
-            <View key={u.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 7, borderTopWidth: 1, borderColor: t.lcdLine }}><Label style={{ color: t.lcdDim }}>{u.name}</Label><Label bold style={{ flexShrink: 1, textAlign: 'right' }}>{`${show(u)} ${u.id}`}</Label></View>
-          ))}
-        </View>
+        {unitButton(to, 'to')}
+        <View testID="converted" style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', minHeight: 50 }}><Text style={{ color: t.lcdInk, fontFamily: t.font.bold, fontSize: big * t.font.scale }}>{answer}</Text><Label size={24} bold>{to.id}</Label></View>
+        <Label dim size={14}>{`1 ${from.id} = ${say(1, from, to, 7)} ${to.id}`}</Label>
       </Readout>
+      {choosing === 'to' && list}
+      {cat.units.length > 2 && !choosing && (
+        <Panel style={{ paddingVertical: 4, gap: 0 }}>
+          <Pressable testID="all-units" accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => { tick(); setAll(!all); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}><Label bold size={16}>{`In all ${cat.units.length} units`}</Label><View style={{ transform: [{ rotate: all ? '180deg' : '0deg' }] }}><Icon name="down" size={16} color={t.ink} /></View></Pressable>
+          {all && cat.units.filter((u) => u.id !== from.id).map((u) => <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`${u.name}, ${say(x, from, u)}`} onPress={() => { tick(); set(from, u); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 44, borderTopWidth: 1, borderColor: t.line }}><Label dim={u.id !== to.id} bold={u.id === to.id}>{u.name}</Label><Label bold style={{ flexShrink: 1, textAlign: 'right' }}>{`${say(x, from, u)} ${u.id}`}</Label></Pressable>)}
+        </Panel>
+      )}
     </>
   );
 }
