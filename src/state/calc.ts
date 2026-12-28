@@ -16,7 +16,7 @@ import { chaosNow } from './look';
 
 export type StepLine = { text?: string; row?: Row };
 /** `number` is what directed this sum's performance; the same number plays it again. */
-export type Entry = Shown & { id: number; row: Row; steps: StepLine[]; flipped?: boolean; number?: number };
+export type Entry = Shown & { id: number; row: Row; steps: StepLine[]; flipped?: boolean; number?: number | string };
 type State = {
   /** The sum being performed right now. */
   show: { id: number } | null;

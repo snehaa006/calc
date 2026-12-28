@@ -11,7 +11,6 @@ import { nameNumber, short } from '../look/genes';
 import { wordCodes } from '../look/recipe';
 import { Me, chaosNow, growMe, lookStore, madeTheme, personTheme, Person } from '../state/look';
 import { perform } from '../state/stage';
-import { HOW_MANY, LOWEST } from '../fx/performance';
 import { chars } from '../math/cells';
 import { useStore } from '../state/store';
 import { loadAllFaces, loadFace } from '../look/useFace';
@@ -37,8 +36,8 @@ export function Welcome({ onDone }: { onDone: () => void }) {
 
 /** A new owner takes over: their name performs its own number, and the calculator comes out wearing it. */
 export function takeOver(me: Me, patch: Partial<ReturnType<typeof lookStore.get>> = {}) {
-  const n = nameNumber(me.name), full = n.toString(), theme = madeTheme({ code: me.genes, name: me.name });
-  if (chaosNow() !== 'calm') perform({ number: LOWEST + Number(n % BigInt(HOW_MANY)), label: full.length > 24 ? short(n) : full, sum: chars(me.name), lines: [chars(me.name)], value: null, caption: 'This one’s yours', theme });
+  const number = nameNumber(me.name).toString(), theme = madeTheme({ code: me.genes, name: me.name });
+  if (chaosNow() !== 'calm') perform({ number, label: number.length > 24 ? short(number) : number, sum: chars(me.name), lines: [chars(me.name)], value: null, caption: 'This one’s yours', theme });
   lookStore.set({ me, look: 'mine', ...patch });
 }
 

@@ -6,7 +6,9 @@ import { Kind, createDirector, deck } from '../src/fx/director';
 import { BURSTS, burstOf, sample } from '../src/fx/bursts';
 import { BOARDS_MADE, BURSTS_MADE, MOVES_MADE, Seat, boardCount, burstCount, dealer, makeBoard, makeBurst, makeMove, moveCount } from '../src/fx/forge';
 import { FAMOUS, identities } from '../src/fx/identities';
-import { Actor, CUE, DANCES, HOW_MANY, LOWEST, PARTS, PLANS, REVEALS, actorAt, answerAt, cameraAt, danceName, drawNumber, planOf, revealName } from '../src/fx/performance';
+import { Actor, CUE, DANCES, PARTS, PLANS, REVEALS, SHORTEST, TWIST, actorAt, answerAt, cameraAt, danceName, drawNumber, lengthOf, planOf, poolOf, revealName, twists, written } from '../src/fx/performance';
+import { nextNumber } from '../src/state/stage';
+import { dealStore } from '../src/state/deal';
 import { compile } from '../src/engine/real';
 import { parse } from '../src/engine/parse';
 import { toCells } from '../src/math/cells';
@@ -62,15 +64,33 @@ describe('chaos', () => {
   });
 });
 describe('one number, one performance', () => {
-  test('numbers are seven digits, look random, and never come up twice', () => {
-    for (const salt of [1, 77, 123456]) { const seen = new Set<number>(); for (let k = 0; k < 40000; k++) { const n = drawNumber(k, salt); if (n < LOWEST || n >= LOWEST + HOW_MANY || !Number.isInteger(n)) throw new Error(String(n)); seen.add(n); } expect(seen.size).toBe(40000); }
-    expect(drawNumber(5, 1)).not.toBe(drawNumber(5, 2)); expect(drawNumber(HOW_MANY, 9)).toBe(drawNumber(0, 9));
+  test('within any length, no number comes up twice', () => {
+    for (const [salt, digits] of [[1, 7], [77, 7], [5, 9], [5, 16], [123456, 40]]) { const seen = new Set<string>(); for (let k = 0; k < 8000; k++) { const n = drawNumber(k, salt, digits); if (n.length !== digits || !/^[1-9]\d+$/.test(n)) throw new Error(n); seen.add(n); } expect(seen.size).toBe(8000); }
+    expect(drawNumber(5, 1)).not.toBe(drawNumber(5, 2)); expect(poolOf(7)).toBe(BigInt(9000000)); expect(drawNumber(0, 3, 2)).toHaveLength(2); expect(new Set(Array.from({ length: 90 }, (_, k) => drawNumber(k, 3, 2))).size).toBe(90);
+  });
+  test('30,000 sums, 30,000 different numbers, of every length, and it never runs out', () => {
+    dealStore.set({ salt: 42, pools: {}, seen: { move: 0, burst: 0, board: 0, show: 0, curtain: 0 } });
+    const r = stream('flips'), all = Array.from({ length: 30000 }, () => nextNumber(r)), sizes = all.map((n) => n.length);
+    expect(new Set(all).size).toBe(30000); expect(Math.min(...sizes)).toBe(SHORTEST); expect(Math.max(...sizes)).toBeGreaterThan(30); expect(sizes.filter((d) => d > 8).length / 30000).toBeGreaterThan(0.5);
+    // Use up every seven-digit number, and it simply moves on to longer ones.
+    dealStore.set({ pools: { 7: 9_000_000, 8: 90_000_000 } }); expect(nextNumber(() => 0.99)).toHaveLength(9);
+  });
+  test('longer numbers have more twists, with no limit', () => {
+    const count = [7, 10, 20, 60, 300].map((d) => planOf('7'.repeat(d)).twists.length); expect(count[0]).toBe(0); for (let i = 1; i < count.length; i++) expect(count[i]).toBeGreaterThan(count[i - 1]); expect(count[4]).toBeGreaterThan(90);
+    const seen = new Set<string>(); for (let k = 0; k < 400; k++) planOf(drawNumber(k, 9, 14)).twists.forEach((t) => seen.add(t.kind)); expect(seen.size).toBe(TWIST.length);
+    // Same start, different twists.
+    const a = planOf(BigInt(2467889) + BigInt(PLANS) * BigInt(41)), b = planOf(2467889); expect(a.world).toBe(b.world); expect(a.dance).toBe(b.dance); expect(a.twists.length).toBe(1); expect(b.twists.length).toBe(0); expect(a.id).not.toBe(b.id);
+    expect(lengthOf(planOf('9'.repeat(200)))).toBeLessThan(4800); expect(twists(planOf('9'.repeat(200)), 'dance', 3).length).toBeLessThanOrEqual(3);
+    expect(written('6663191204417')).toBe('6,663,191,204,417'); expect(written('1'.repeat(40)).length).toBeLessThan(26);
   });
   test('every number is its own plan, and plays the same every time', () => {
-    expect(PLANS).toBeGreaterThan(LOWEST + HOW_MANY); expect(planOf(2467889)).toEqual(planOf(2467889)); expect(planOf(LOWEST + HOW_MANY - 1).world).toBeLessThan(PARTS.world);
-    const key = (n: number) => { const { n: _, ...p } = planOf(n); return Object.values(p).join(); }, seen = new Set<string>(); for (let n = 2_000_000; n < 2_060_000; n++) seen.add(key(n)); expect(seen.size).toBe(60000);
+    expect(PLANS).toBeGreaterThan(10_000_000); expect(planOf('2467889')).toEqual(planOf(2467889)); expect(planOf(9_999_999).world).toBeLessThan(PARTS.world);
+    const key = (n: number) => { const { n: _, id: _i, twists: _t, ...p } = planOf(n); return Object.values(p).join(); }, seen = new Set<string>(); for (let n = 2_000_000; n < 2_060_000; n++) seen.add(key(n)); expect(seen.size).toBe(60000);
     const used = Object.fromEntries(Object.keys(PARTS).map((k) => [k, new Set<number>()])); for (let k = 0; k < 600; k++) { const p = planOf(drawNumber(k, 4)); for (const q of Object.keys(PARTS) as (keyof typeof PARTS)[]) used[q].add(p[q]); } for (const [k, v] of Object.entries(PARTS)) expect(used[k].size, k).toBe(v);
     expect(Object.keys(DANCES).length).toBe(PARTS.dance); expect(Object.keys(REVEALS).length).toBe(PARTS.reveal);
+  });
+  test('even absurdly long numbers keep everyone on stage', () => {
+    for (let k = 0; k < 160; k++) { const plan = planOf(drawNumber(k, 6, 9 + (k % 60))); for (let i = 0; i < 3; i++) { const at = actorAt(plan, { i, n: 3, k: i / 2, op: i === 1, home: (i - 1) * 50, a: 0.4, b: 0.6, c: 0.2 }, { R: 152, V: 240, d: 1 }, { x: 0, y: -200 }), cam = cameraAt(plan, 1); for (let q = 0; q <= 60; q++) { for (const p of [at(q / 60), cam(q / 60)]) { for (const v of Object.values(p)) if (!Number.isFinite(v)) throw new Error(plan.id); if (Math.abs(p.x!) > 520 || Math.abs(p.y!) > 820) throw new Error(`${plan.id} leaves the stage: ${JSON.stringify(p)}`); } } const near = at(CUE.hit - 0.0005); expect(Math.hypot(near.x!, near.y!)).toBeLessThan(14); } }
   });
   test('every dance starts in the display, ends in the crash, and every answer lands where it belongs', () => {
     const room = { R: 152, V: 240, d: 1 }, wide = { W: 390, H: 844, d: -1 }, prints = new Set<string>();

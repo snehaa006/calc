@@ -15,7 +15,7 @@ import { dock, inExtension, inPopup, openTab } from '../state/browser';
 
 const CHAOS: { id: Chaos; name: string; about: string }[] = [
   { id: 'calm', name: 'Calm', about: 'Keys just press. Answers appear straight away.' },
-  { id: 'wild', name: 'Wild', about: 'A random number runs a new show for every sum, and every key does something you didn’t expect.' },
+  { id: 'wild', name: 'Wild', about: 'A random number runs a new show for every sum, and numbers never run out. Every key does something you didn’t expect, too.' },
   { id: 'unhinged', name: 'Unhinged', about: 'The same, with every key going off at once. Good for filming.' },
 ];
 

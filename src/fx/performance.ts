@@ -1,6 +1,8 @@
 /**
  * One number, one performance. Press =, a number is drawn, and its digits (in a mixed base) choose
- * the world, the dance, the crash and the way the answer lands. The number also seeds every small
+ * the world, the dance, the crash and the way the answer lands. Whatever is left over once those are
+ * chosen becomes twists: a second dance, another world on top, clones, more cameras. Numbers have no
+ * upper limit, so neither do the twists, and there is no last show. The number also seeds every small
  * detail, so no two numbers play alike, and the same number always plays the same.
  *
  * Nothing here draws. Every function answers "where is it at time t", with t from 0 to 1.
@@ -10,31 +12,53 @@ import type { Pose } from './forge';
 
 export const PARTS = { world: 15, dance: 18, impact: 9, reveal: 11, skin: 6, camera: 6, palette: 7, echo: 3 } as const;
 export type Part = keyof typeof PARTS;
-export type Plan = Record<Part, number> & { n: number };
-const NAMES = Object.keys(PARTS) as Part[];
+export const TWIST = ['dance', 'world', 'costumes', 'mirror', 'camera', 'crash', 'sway', 'hues', 'encore', 'visitors'] as const;
+export type Twist = { kind: (typeof TWIST)[number]; seed: number };
+/** `id` is the whole number as text, `n` a plain-sized stand-in for sums. */
+export type Plan = Record<Part, number> & { id: string; n: number; twists: Twist[] };
+export type Num = number | string | bigint;
+const NAMES = Object.keys(PARTS) as Part[], big = (x: Num) => BigInt(x), ZERO = big(0), ONE = big(1);
+/** How many shows there are before the first twist. */
 export const PLANS = NAMES.reduce((t, k) => t * PARTS[k], 1);
+const STIR = 7_368_787, SHIFT = 1_618_033, SEEDS = 100, EACH = big(TWIST.length * SEEDS), SAFE = big('9007199254740881');
 
-/** Seven digits, so the number is a pleasure to watch roll past. */
-export const LOWEST = 1_000_000, HOW_MANY = 9_000_000;
-const STIR = 7_368_787, SHIFT = 1_618_033;
-export function planOf(n: number): Plan {
-  let v = ((n % PLANS) * STIR + SHIFT) % PLANS;
-  const p = { n } as Plan;
+export function planOf(num: Num): Plan {
+  const whole = big(num), p = { id: whole.toString(), n: Number(whole % SAFE), twists: [] as Twist[] } as Plan;
+  let v = (Number(whole % big(PLANS)) * STIR + SHIFT) % PLANS, rest = whole / big(PLANS);
   for (const k of NAMES) { p[k] = v % PARTS[k]; v = Math.floor(v / PARTS[k]); }
+  while (rest > ZERO) { rest -= ONE; const d = Number(rest % EACH); p.twists.push({ kind: TWIST[d % TWIST.length], seed: Math.floor(d / TWIST.length) }); rest /= EACH; }
   return p;
 }
-/** The `k`th number this person draws. It looks random and visits all nine million before repeating. */
-export function drawNumber(k: number, salt: number): number {
-  const r = stream(`show${salt}`), start = Math.floor(r() * HOW_MANY);
-  // Not a multiple of 2, 3 or 5, the only primes in nine million, so the walk reaches everywhere.
-  let stride = 2_000_000 + Math.floor(r() * 5_000_000);
-  while (stride % 2 === 0 || stride % 3 === 0 || stride % 5 === 0) stride++;
-  return LOWEST + ((start + (k % HOW_MANY) * stride) % HOW_MANY);
+/** The seeds of every twist of one kind. Screens are finite even if numbers aren't, so each kind shows its first few. */
+export const twists = (p: Plan, kind: Twist['kind'], most: number) => p.twists.filter((t) => t.kind === kind).slice(0, most).map((t) => t.seed);
+
+/** The shortest a show number gets. There is no longest. */
+export const SHORTEST = 7;
+export const poolOf = (digits: number) => big(`9${'0'.repeat(digits - 1)}`);
+/**
+ * The `k`th number of this many digits that this person draws. It looks random, and visits every one
+ * of them before repeating. When a length runs out there is always a longer one.
+ */
+export function drawNumber(k: number, salt: number, digits = SHORTEST): string {
+  const size = poolOf(digits), low = size / big(9), r = stream(digits === SHORTEST ? `show${salt}` : `show${salt}|${digits}`);
+  const some = () => big(Array.from({ length: digits + 2 }, () => Math.floor(r() * 10)).join('')) % size;
+  let start: bigint, stride: bigint;
+  if (digits === SHORTEST) { start = big(Math.floor(r() * 9e6)); stride = big(2_000_000 + Math.floor(r() * 5_000_000)); } else { start = some(); stride = some() + ONE; }
+  // Pools are nine times a power of ten, so a step that shares no 2, 3 or 5 with them reaches everywhere.
+  while ([2, 3, 5].some((f) => stride % big(f) === ZERO)) stride += ONE;
+  return (low + ((start + (big(k) % size) * stride) % size)).toString();
+}
+/** 6,663,191 as people write it. Very long ones keep their two ends. */
+export function written(num: Num): string {
+  const s = String(num), group = (x: string) => x.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return s.length > 24 ? `${group(s.slice(0, 9))}…${group(s.slice(-9))}` : group(s);
 }
 
 /* ───────── The running order ───────── */
 
-export const LENGTH = 3400;
+const LENGTH = 3400;
+/** Longer numbers sometimes earn an encore. */
+export const lengthOf = (p: Plan) => Math.round(LENGTH * (1 + 0.13 * twists(p, 'encore', 3).length));
 /** Stage opens, the dance, everything pulled together, crash, answer has landed, curtain. */
 export const CUE = { open: 0.1, pull: 0.54, hit: 0.62, land: 0.78, leave: 0.915 };
 const TAU = Math.PI * 2;
@@ -83,11 +107,19 @@ export const danceName = (p: Plan) => Object.keys(DANCES)[p.dance];
 
 /** Where one piece of the sum is: lifted out of the display, dancing, dragged in, gone. */
 export function actorAt(plan: Plan, m: Actor, w: Room, from: { x: number; y: number }): (t: number) => Pose {
-  const dance = DANCE_LIST[plan.dance];
+  // Extra dances follow one another, each melting into the next.
+  const dances = [plan.dance, ...twists(plan, 'dance', 3).map((s) => plan.dance + 1 + (s % (DANCE_LIST.length - 1)))].map((i) => DANCE_LIST[i % DANCE_LIST.length]), sways = twists(plan, 'sway', 3);
+  const still = { x: 0, y: 0, r: 0, rx: 0, ry: 0, s: 1, sx: 1, sy: 1, o: 1 }, keys = Object.keys(still) as (keyof typeof still)[];
+  const step = (q: number) => {
+    const at = Math.min(q * dances.length, dances.length - 1e-6), i = Math.floor(at), p = { ...still, ...dances[i](q, m, w) }, k = i < dances.length - 1 ? smooth(between(at - i, 0.7, 1)) : 0;
+    if (k) { const next = { ...still, ...dances[i + 1](q, m, w) }; for (const c of keys) p[c] += (next[c] - p[c]) * k; }
+    for (const s of sways) { const f = TAU * ((1 + (s % 7) * 0.6) * q + m.i * (0.07 + (s % 11) * 0.03)); p.x += 24 * Math.sin(f + s); p.y += 24 * Math.cos(f * 1.3 + s); p.s *= 1 + 0.14 * Math.sin(f * 1.7); }
+    return p;
+  };
   return (t) => {
     if (t >= CUE.hit) return { x: 0, y: 0, s: 0.02, o: 0, r: 0, rx: 0, ry: 0, sx: 1, sy: 1 };
     const up = back(between(t, 0.005 + m.k * 0.02, CUE.open + m.k * 0.02), 1.5), join = smooth(between(t, CUE.open, CUE.open + 0.09)), q = between(t, CUE.open, CUE.hit), g = between(t, CUE.pull, CUE.hit), pull = g * g * g;
-    const p = { x: 0, y: 0, r: 0, rx: 0, ry: 0, s: 1, sx: 1, sy: 1, o: 1, ...dance(q, m, w) }, mix = (home: number, away: number) => home + (away - home) * join;
+    const p = step(q), mix = (home: number, away: number) => home + (away - home) * join;
     const hx = from.x + m.home * 0.35 + (m.home - from.x - m.home * 0.35) * up, hy = from.y * (1 - up);
     return {
       x: mix(hx, p.x) * (1 - pull), y: mix(hy, p.y) * (1 - pull), r: mix(0, p.r) + w.d * 540 * pull, rx: mix(0, p.rx) * (1 - pull), ry: mix(0, p.ry) * (1 - pull),
@@ -118,7 +150,7 @@ export const REVEALS: Record<string, Land> = {
 const REVEAL_LIST = Object.values(REVEALS);
 export const revealName = (p: Plan) => Object.keys(REVEALS)[p.reveal];
 export function answerAt(plan: Plan, a: { j: number; m: number; home: number }, w: { W: number; H: number; d: number }): (t: number) => Pose {
-  const r = stream(`${plan.n}answer${a.j}`), me = { ...a, k: a.m > 1 ? a.j / (a.m - 1) : 0, a: r(), b: r() }, land = REVEAL_LIST[plan.reveal];
+  const r = stream(`${plan.id}answer${a.j}`), me = { ...a, k: a.m > 1 ? a.j / (a.m - 1) : 0, a: r(), b: r() }, land = REVEAL_LIST[plan.reveal];
   return (t) => {
     if (t < CUE.hit) return { x: a.home, y: 0, s: 0.01, o: 0, r: 0, rx: 0, ry: 0, sx: 1, sy: 1 };
     const q = between(t, CUE.hit + 0.006, CUE.land), breathe = 1 + 0.05 * Math.sin(between(t, CUE.land, CUE.leave) * Math.PI), p = { x: 0, y: 0, r: 0, rx: 0, ry: 0, s: 1, sx: 1, sy: 1, o: 1, ...land(q, me, w) };
@@ -138,9 +170,10 @@ const CAMERAS: ((q: number, d: number) => Pose)[] = [
 ];
 /** Slow moves up to the crash, one good shake, then steady enough to read. */
 export function cameraAt(plan: Plan, d: number): (t: number) => Pose {
-  const move = CAMERAS[plan.camera], heavy = revealName(plan) === 'slam' || revealName(plan) === 'drop';
+  const moves = [plan.camera, ...twists(plan, 'camera', 2)].map((c) => CAMERAS[c % CAMERAS.length]), heavy = revealName(plan) === 'slam' || revealName(plan) === 'drop';
   return (t) => {
-    const q = between(t, CUE.open, CUE.hit), settle = 1 - out(between(t, CUE.hit, CUE.hit + 0.07)), p = { x: 0, y: 0, r: 0, rx: 0, ry: 0, s: 1, ...move(q, d) };
+    const q = between(t, CUE.open, CUE.hit), settle = 1 - out(between(t, CUE.hit, CUE.hit + 0.07)), p = { x: 0, y: 0, r: 0, rx: 0, ry: 0, s: 1 };
+    for (const move of moves) { const c = move(q, d); p.x += c.x ?? 0; p.y += c.y ?? 0; p.r += c.r ?? 0; p.rx += c.rx ?? 0; p.ry += c.ry ?? 0; p.s += (c.s ?? 1) - 1; }
     const shake = (from: number, force: number) => { const k = between(t, from, from + 0.13); return k > 0 && k < 1 ? Math.sin(k * 34) * (1 - k) ** 2 * force : 0; };
     const j = shake(CUE.hit, 26) + (heavy ? shake(CUE.hit + 0.075, 16) : 0);
     return { x: p.x * settle + j, y: p.y * settle + j * 0.7, r: p.r * settle + j * 0.12, rx: p.rx * settle, ry: p.ry * settle, s: 1 + (p.s - 1) * settle + 0.02 };

@@ -5,6 +5,7 @@ import { MathView } from '../math/MathView';
 import { ErrorText, Label, MathLine, Steps } from '../components/ui';
 import { calcStore, enter, flipEntry, memoryNow, replay, Entry } from '../state/calc';
 import { endAct, home } from '../state/stage';
+import { written } from '../fx/performance';
 import { focusField, setRow, useDoc, useEnter } from '../state/fields';
 import { useStore } from '../state/store';
 import { evaluate } from '../engine/calc';
@@ -96,7 +97,7 @@ function Line({ entry: h, last, fresh, tight }: { entry: Entry; last: boolean; f
     h.steps.length > 0 && { name: open ? 'Hide working' : 'Show working', go: () => setOpen(!open) },
     h.digits && { name: all ? 'Shorten' : 'Show all digits', go: () => setAll(!all) },
     h.alt && { name: h.flipped ? 'Decimal' : 'Exact', go: () => flipEntry(h.id) },
-    !!h.number && { name: `Replay ${h.number.toLocaleString('en-US')}`, go: () => replay(h) },
+    !!h.number && { name: `Replay ${written(h.number)}`, go: () => replay(h) },
   ].filter((x): x is { name: string; go: () => void } => !!x);
   return (
     <View testID={last ? 'last-entry' : undefined} style={{ paddingVertical: 8, borderTopWidth: 0, gap: 4 }}>

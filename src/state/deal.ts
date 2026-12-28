@@ -3,8 +3,8 @@ import { createStore } from './store';
 import { Kind, Places, Roll, createDirector } from '../fx/director';
 import type { Chaos } from './look';
 
-export const dealStore = createStore<{ salt: number; seen: Places }>(
-  { salt: Math.floor(Math.random() * 1e9), seen: { move: 0, burst: 0, board: 0, show: 0, curtain: 0 } },
+export const dealStore = createStore<{ salt: number; seen: Places; /** How many show numbers of each length have been drawn. */ pools: Record<number, number> }>(
+  { salt: Math.floor(Math.random() * 1e9), seen: { move: 0, burst: 0, board: 0, show: 0, curtain: 0 }, pools: {} },
   { key: 'deal', pick: (s) => s },
 );
 export function take(k: Kind): number {

@@ -3,7 +3,7 @@ import React, { ReactNode, memo, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { Fixed, Fly } from './film';
-import { CUE, Plan, between, drive } from './performance';
+import { CUE, Plan, between, drive, twists } from './performance';
 import { FAMOUS } from './identities';
 import type { Pose } from './forge';
 import { ART, PACKED } from '../look/sprites';
@@ -22,6 +22,8 @@ export function stageColors(plan: Plan, t: Theme): Colors {
   const h = (plan.n * 137.508) % 360, [p, q, s] = [0, 1, 2].map((i) => t.pop[i % t.pop.length] ?? '#FFD54A');
   // Whoever is on stage has to show up against it.
   const by = (bg: string, ...cast: string[]): Colors => { const [a, b, c] = cast.map((x) => (contrast(x, bg) < 2.2 ? readable(bg, x, 3) : x)); return { bg, a, b, c, ink: readable(bg, undefined) }; };
+  // Some numbers bring colours of their own, from anywhere on the wheel.
+  if (twists(plan, 'hues', 1).length) { const r = stream(`hues${plan.id}`), dark = plan.skin === 3 || r() < 0.6, any = () => r() * 360; return by(dark ? tone(0.1 + r() * 0.16, 0.03 + r() * 0.09, any()) : tone(0.8 + r() * 0.14, 0.04 + r() * 0.12, any()), ...[0, 1, 2].map(() => tone(dark ? 0.7 + r() * 0.2 : 0.4 + r() * 0.25, 0.12 + r() * 0.13, any()))); }
   // Neon needs the lights off.
   switch (plan.skin === 3 && plan.palette !== 6 ? (plan.palette % 2 ? 3 : 0) : plan.palette) {
     case 0: return by(mix(t.body, '#04050A', 0.84), p, q, s);
@@ -44,7 +46,7 @@ const rush = (phase: number, turns: number, twist = 0, most = 90): ((t: number) 
 const ngon = (n: number, R: number, inner = 1) => Array.from({ length: inner === 1 ? n : n * 2 }, (_, i) => { const a = (i / (inner === 1 ? n : n * 2)) * TAU - Math.PI / 2, q = i % 2 ? R * inner : R; return `${(q * Math.cos(a)).toFixed(1)},${(q * Math.sin(a)).toFixed(1)}`; }).join(' ');
 
 function build({ plan, clock, D, w, h, C, t, words }: Props): ReactNode {
-  const r = stream(`world${plan.n}`), m = D / 2, d = r() < 0.5 ? 1 : -1, soft = (c: string, k = 0.5) => mix(C.bg, c, k), tints = [C.a, C.b, C.c], pick = (i: number) => tints[((i % 3) + 3) % 3];
+  const r = stream(`world${plan.id}`), m = D / 2, d = r() < 0.5 ? 1 : -1, soft = (c: string, k = 0.5) => mix(C.bg, c, k), tints = [C.a, C.b, C.c], pick = (i: number) => tints[((i % 3) + 3) % 3];
   const many = (n: number, f: (i: number, k: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i, i / n));
   const full = (key: string, at: (q: number) => Pose, view: string, inner: ReactNode, size = D) => <Fly key={key} clock={clock} at={at} box={[size, size]} x={m} y={m}><Svg width={size} height={size} viewBox={view}>{inner}</Svg></Fly>;
   const font = { fontFamily: t.font.bold, includeFontPadding: false } as const;
